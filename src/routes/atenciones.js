@@ -4,8 +4,8 @@
 //   3) se descuenta el stock escribiendo movimientos_stock tipo 'consumo'.
 // No se editan: se anulan (movimientos inversos) y se vuelven a cargar.
 const { Router } = require('express');
-const { query, tx } = require('../db');
-const { HttpError, validar, z, v, porId, redondear, paginado } = require('../util');
+const { col, tx, ses, doc, insertar, porId, mapaPorId } = require('../db');
+const { HttpError, validar, z, v, redondear, paginado, ahora, diaSiguiente, nombreCompleto } = require('../util');
 const { requiere } = require('../auth');
 const { puede } = require('../permisos');
 const { cargarCatalogo } = require('../services/costos');
@@ -34,44 +34,56 @@ const ocultarCostos = (a, req) => {
   return a;
 };
 
+/** Agrega nombres de tratamiento, empleada y cliente (lo que antes eran JOINs). */
+async function conNombres(lista) {
+  const [ts, us, cs] = await Promise.all([
+    mapaPorId('tratamientos', lista.map((a) => a.tratamiento_id), { nombre: 1, tipo: 1 }),
+    mapaPorId('usuarios', lista.map((a) => a.usuario_id), { nombre: 1, apellido: 1 }),
+    mapaPorId('clientes', lista.map((a) => a.cliente_id), { nombre: 1, apellido: 1 }),
+  ]);
+  return lista.map((a) => {
+    const { productos, ...resto } = doc(a);
+    return {
+      ...resto,
+      tratamiento: ts.get(a.tratamiento_id)?.nombre ?? null,
+      tratamiento_tipo: ts.get(a.tratamiento_id)?.tipo ?? null,
+      empleado: nombreCompleto(us.get(a.usuario_id)),
+      cliente: nombreCompleto(cs.get(a.cliente_id)),
+      _productos: productos || [],
+    };
+  });
+}
+
 async function detalle(id, req) {
-  const [a] = await query(
-    `SELECT a.*, t.nombre AS tratamiento, t.tipo AS tratamiento_tipo,
-            CONCAT_WS(' ', u.nombre, u.apellido) AS empleado, CONCAT_WS(' ', c.nombre, c.apellido) AS cliente
-     FROM atenciones a
-     JOIN tratamientos t ON t.id = a.tratamiento_id
-     JOIN usuarios u ON u.id = a.usuario_id
-     LEFT JOIN clientes c ON c.id = a.cliente_id
-     WHERE a.id = ? AND a.salon_id = ?`, [id, req.salonId]);
-  if (!a) throw new HttpError(404, 'Atención no encontrada');
-  if (!puede(req.usuario, 'atenciones.ver_todas') && a.usuario_id !== req.usuario.id) throw new HttpError(404, 'Atención no encontrada');
-  a.productos = await query(
-    `SELECT ap.producto_id, p.nombre, p.medida, ap.cantidad, ap.costo_unitario
-     FROM atencion_productos ap JOIN productos p ON p.id = ap.producto_id WHERE ap.atencion_id = ?`, [id]);
+  const a0 = await col('atenciones').findOne({ _id: id, salon_id: req.salonId });
+  if (!a0) throw new HttpError(404, 'Atención no encontrada');
+  if (!puede(req.usuario, 'atenciones.ver_todas') && a0.usuario_id !== req.usuario.id) throw new HttpError(404, 'Atención no encontrada');
+  const [{ _productos, ...a }] = await conNombres([a0]);
+  const prods = await mapaPorId('productos', _productos.map((p) => p.producto_id), { nombre: 1, medida: 1 });
+  a.productos = _productos.map((p) => ({
+    producto_id: p.producto_id, nombre: prods.get(p.producto_id)?.nombre ?? null, medida: prods.get(p.producto_id)?.medida ?? null,
+    cantidad: p.cantidad, costo_unitario: p.costo_unitario,
+  }));
   if (!puede(req.usuario, 'costos.ver')) a.productos.forEach((p) => delete p.costo_unitario);
   return ocultarCostos(a, req);
 }
 
 // GET /atenciones?desde=YYYY-MM-DD&hasta=YYYY-MM-DD&usuario_id=&cliente_id=&tratamiento_id=&estado=&limit=&offset=
 r.get('/', requiere('atenciones.registrar'), async (req, res) => {
-  const w = ['a.salon_id = ?'], p = [req.salonId];
+  const f = { salon_id: req.salonId };
   const usuarioId = puede(req.usuario, 'atenciones.ver_todas') ? req.query.usuario_id : req.usuario.id;
-  if (usuarioId) { w.push('a.usuario_id = ?'); p.push(Number(usuarioId)); }
-  if (req.query.desde) { w.push('a.fecha >= ?'); p.push(req.query.desde); }
-  if (req.query.hasta) { w.push('a.fecha < DATE_ADD(?, INTERVAL 1 DAY)'); p.push(req.query.hasta); }
-  if (req.query.cliente_id) { w.push('a.cliente_id = ?'); p.push(Number(req.query.cliente_id)); }
-  if (req.query.tratamiento_id) { w.push('a.tratamiento_id = ?'); p.push(Number(req.query.tratamiento_id)); }
-  if (req.query.estado) { w.push('a.estado = ?'); p.push(String(req.query.estado)); }
+  if (usuarioId) f.usuario_id = Number(usuarioId);
+  if (req.query.desde || req.query.hasta) {
+    f.fecha = {};
+    if (req.query.desde) f.fecha.$gte = String(req.query.desde);
+    if (req.query.hasta) f.fecha.$lt = diaSiguiente(String(req.query.hasta));
+  }
+  if (req.query.cliente_id) f.cliente_id = Number(req.query.cliente_id);
+  if (req.query.tratamiento_id) f.tratamiento_id = Number(req.query.tratamiento_id);
+  if (req.query.estado) f.estado = String(req.query.estado);
   const { limit, offset } = paginado(req.query);
-  const filas = await query(
-    `SELECT a.*, t.nombre AS tratamiento, CONCAT_WS(' ', u.nombre, u.apellido) AS empleado,
-            CONCAT_WS(' ', c.nombre, c.apellido) AS cliente
-     FROM atenciones a
-     JOIN tratamientos t ON t.id = a.tratamiento_id
-     JOIN usuarios u ON u.id = a.usuario_id
-     LEFT JOIN clientes c ON c.id = a.cliente_id
-     WHERE ${w.join(' AND ')} ORDER BY a.fecha DESC, a.id DESC LIMIT ? OFFSET ?`, [...p, limit, offset]);
-  res.json(filas.map((a) => ocultarCostos(a, req)));
+  const filas = await col('atenciones').find(f).sort({ fecha: -1, _id: -1 }).skip(offset).limit(limit).toArray();
+  res.json((await conNombres(filas)).map(({ _productos, tratamiento_tipo, ...a }) => ocultarCostos(a, req)));
 });
 
 r.get('/:id', requiere('atenciones.registrar'), async (req, res) => res.json(await detalle(Number(req.params.id), req)));
@@ -80,14 +92,14 @@ r.post('/', requiere('atenciones.registrar'), async (req, res) => {
   const d = validar(esquemaAlta, req.body);
   const usuarioId = d.usuario_id && puede(req.usuario, 'atenciones.ver_todas') ? d.usuario_id : req.usuario.id;
 
-  const { id, avisos } = await tx(async (q) => {
-    const cat = await cargarCatalogo(q, req.salonId);
+  const { id, avisos } = await tx(async (s) => {
+    const cat = await cargarCatalogo(s, req.salonId);
     const t = cat.trat(d.tratamiento_id);
     if (!t || !t.activo) throw new HttpError(404, 'Tratamiento no encontrado o dado de baja');
-    const [emp] = await q('SELECT id, comision_pct FROM usuarios WHERE id = ? AND salon_id = ? AND activo = 1', [usuarioId, req.salonId]);
+    const emp = await col('usuarios').findOne({ _id: usuarioId, salon_id: req.salonId, activo: 1 }, ses(s, { projection: { comision_pct: 1 } }));
     if (!emp) throw new HttpError(400, 'La empleada indicada no existe o está inactiva');
-    if (d.cliente_id) await porId(q, 'clientes', d.cliente_id, req.salonId, 'Cliente');
-    if (d.turno_id) await porId(q, 'turnos', d.turno_id, req.salonId, 'Turno');
+    if (d.cliente_id) await porId('clientes', d.cliente_id, req.salonId, 'Cliente', s);
+    if (d.turno_id) await porId('turnos', d.turno_id, req.salonId, 'Turno', s);
 
     // Material usado: lo que mandó la empleada o la receta
     let usos;
@@ -106,7 +118,7 @@ r.post('/', requiere('atenciones.registrar'), async (req, res) => {
     const lineas = [...usos].filter(([, c]) => c > 0).map(([pid, c]) => {
       const cu = cat.costoUnidad(cat.prod(pid));
       costo += c * cu;
-      return [pid, c, redondear(cu, 4)];
+      return { producto_id: pid, cantidad: redondear(c, 3), costo_unitario: redondear(cu, 4) };
     });
 
     const precioLista = Number(t.precio) || 0;
@@ -114,27 +126,25 @@ r.post('/', requiere('atenciones.registrar'), async (req, res) => {
     const cobrado = d.precio_cobrado ?? Math.max(0, precioLista - descuento);
     const comision = redondear((cobrado * (Number(emp.comision_pct) || 0)) / 100);
 
-    const { insertId } = await q(
-      `INSERT INTO atenciones (salon_id, usuario_id, tratamiento_id, cliente_id, turno_id, fecha, precio_lista, descuento,
-         precio_cobrado, medio_pago, costo_insumos, comision_monto, notas)
-       VALUES (?, ?, ?, ?, ?, COALESCE(?, NOW()), ?, ?, ?, ?, ?, ?, ?)`,
-      [req.salonId, usuarioId, t.id, d.cliente_id ?? null, d.turno_id ?? null, d.fecha ?? null, precioLista, descuento,
-        cobrado, d.medio_pago ?? null, redondear(costo), comision, d.notas ?? null]);
+    // El material usado va embebido en la atención (snapshot de cantidad y costo por unidad)
+    const nuevo = await insertar('atenciones', {
+      salon_id: req.salonId, usuario_id: usuarioId, tratamiento_id: t.id, cliente_id: d.cliente_id ?? null,
+      turno_id: d.turno_id ?? null, fecha: d.fecha ?? ahora(), precio_lista: precioLista, descuento,
+      precio_cobrado: cobrado, medio_pago: d.medio_pago ?? null, costo_insumos: redondear(costo), comision_monto: comision,
+      estado: 'registrada', notas: d.notas ?? null, anulada_por: null, anulada_en: null, productos: lineas,
+    }, s);
 
     const avisos = [];
-    if (lineas.length) {
-      await q('INSERT INTO atencion_productos (atencion_id, producto_id, cantidad, costo_unitario) VALUES ?', [lineas.map((l) => [insertId, ...l])]);
-      for (const [pid, c, cu] of lineas) {
-        const m = await moverStock(q, {
-          salonId: req.salonId, productoId: pid, usuarioId: req.usuario.id, tipo: 'consumo', cantidad: -c,
-          costoUnitario: cu, atencionId: insertId, motivo: `Atención #${insertId}: ${t.nombre}`,
-        });
-        if (m.stock < 0) avisos.push(`Stock negativo de "${m.nombre}" (${m.stock} envases): revisá el stock cargado`);
-        else if (m.stock <= Number(cat.prod(pid).stock_minimo)) avisos.push(`"${m.nombre}" quedó en el mínimo o por debajo`);
-      }
+    for (const l of lineas) {
+      const m = await moverStock(s, {
+        salonId: req.salonId, productoId: l.producto_id, usuarioId: req.usuario.id, tipo: 'consumo', cantidad: -l.cantidad,
+        costoUnitario: l.costo_unitario, atencionId: nuevo, motivo: `Atención #${nuevo}: ${t.nombre}`,
+      });
+      if (m.stock < 0) avisos.push(`Stock negativo de "${m.nombre}" (${m.stock} envases): revisá el stock cargado`);
+      else if (m.stock <= Number(cat.prod(l.producto_id).stock_minimo)) avisos.push(`"${m.nombre}" quedó en el mínimo o por debajo`);
     }
-    if (d.turno_id) await q("UPDATE turnos SET estado = 'atendido' WHERE id = ?", [d.turno_id]);
-    return { id: insertId, avisos };
+    if (d.turno_id) await col('turnos').updateOne({ _id: d.turno_id }, { $set: { estado: 'atendido' } }, ses(s));
+    return { id: nuevo, avisos };
   });
   res.status(201).json({ ...(await detalle(id, req)), avisos });
 });
@@ -143,19 +153,24 @@ r.post('/', requiere('atenciones.registrar'), async (req, res) => {
 r.post('/:id/anular', requiere('atenciones.anular'), async (req, res) => {
   const id = Number(req.params.id);
   const d = validar(z.object({ motivo: v.txtOpc(200) }), req.body);
-  await tx(async (q) => {
-    const [a] = await q('SELECT * FROM atenciones WHERE id = ? AND salon_id = ? FOR UPDATE', [id, req.salonId]);
-    if (!a) throw new HttpError(404, 'Atención no encontrada');
-    if (a.estado === 'anulada') throw new HttpError(409, 'La atención ya estaba anulada');
-    await q("UPDATE atenciones SET estado = 'anulada', anulada_por = ?, anulada_en = NOW() WHERE id = ?", [req.usuario.id, id]);
-    const lineas = await q('SELECT producto_id, cantidad, costo_unitario FROM atencion_productos WHERE atencion_id = ?', [id]);
-    for (const l of lineas) {
-      await moverStock(q, {
+  await tx(async (s) => {
+    // Marcar como anulada solo si estaba registrada: es atómico, así dos anulaciones a la vez no devuelven el stock dos veces
+    const a = await col('atenciones').findOneAndUpdate(
+      { _id: id, salon_id: req.salonId, estado: 'registrada' },
+      { $set: { estado: 'anulada', anulada_por: req.usuario.id, anulada_en: ahora() } },
+      ses(s, { returnDocument: 'after' }),
+    );
+    if (!a) {
+      const existe = await col('atenciones').countDocuments({ _id: id, salon_id: req.salonId }, ses(s));
+      throw existe ? new HttpError(409, 'La atención ya estaba anulada') : new HttpError(404, 'Atención no encontrada');
+    }
+    for (const l of a.productos || []) {
+      await moverStock(s, {
         salonId: req.salonId, productoId: l.producto_id, usuarioId: req.usuario.id, tipo: 'ajuste', cantidad: Number(l.cantidad),
         costoUnitario: l.costo_unitario, atencionId: id, motivo: `Anulación atención #${id}${d.motivo ? ': ' + d.motivo : ''}`,
       });
     }
-    await auditar(q, req, 'anular', 'atencion', id, { motivo: d.motivo ?? null });
+    await auditar(s, req, 'anular', 'atencion', id, { motivo: d.motivo ?? null });
   });
   res.json(await detalle(id, req));
 });

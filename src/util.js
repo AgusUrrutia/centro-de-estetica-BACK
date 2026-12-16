@@ -1,4 +1,4 @@
-// Utilidades compartidas: errores HTTP, validación con zod y helpers de SQL.
+// Utilidades compartidas: errores HTTP, validación con zod, fechas en hora del negocio.
 const { z } = require('zod');
 const cfg = require('./config');
 
@@ -39,21 +39,31 @@ const v = {
   medioPago: z.enum(['efectivo', 'transferencia', 'debito', 'credito', 'mercadopago', 'otro']),
 };
 
-/** Quita las claves undefined (para no pisar columnas con NULL en `SET ?`). */
+/** Quita las claves undefined (para no pisar campos con null en un $set). */
 const limpio = (o) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
 
 const redondear = (n, d = 2) => Math.round((Number(n) || 0) * 10 ** d) / 10 ** d;
 
+// ---- Fechas (texto en la zona horaria del negocio) ----
+/** 'YYYY-MM-DD HH:MM:SS' de un Date, en hora del negocio. */
+const fechaHoraLocal = (d = new Date()) => d.toLocaleString('sv-SE', { timeZone: cfg.zonaHoraria, hourCycle: 'h23' }).replace(',', '');
+const ahora = () => fechaHoraLocal();
 /** Fecha de hoy (YYYY-MM-DD) en la zona horaria del negocio. */
-const hoy = () => new Date().toLocaleDateString('sv-SE', { timeZone: cfg.zonaHoraria });
+const hoy = () => ahora().slice(0, 10);
 const primeroDeMes = () => hoy().slice(0, 8) + '01';
-
-/** Busca una fila del salón o lanza 404. */
-async function porId(q, tabla, id, salonId, que) {
-  const [row] = await q(`SELECT * FROM ${tabla} WHERE id = ? AND salon_id = ?`, [id, salonId]);
-  if (!row) throw noEncontrado(que);
-  return row;
+/** 'YYYY-MM-DD' + n días (para "hasta" inclusivo: fecha < diaSiguiente(hasta)). */
+function sumarDias(fecha, n) {
+  const d = new Date(`${fecha.slice(0, 10)}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
 }
+const diaSiguiente = (fecha) => sumarDias(fecha, 1);
+
+/** "Nombre Apellido" sin nulls (como CONCAT_WS de MySQL). */
+const nombreCompleto = (u) => (u ? [u.nombre, u.apellido].filter((x) => x != null && x !== '').join(' ') : '');
+
+/** Escapa texto para usarlo dentro de una RegExp (búsquedas). */
+const escaparRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Paginado simple ?limit=&offset= (máximo 1000). */
 function paginado(query) {
@@ -62,4 +72,7 @@ function paginado(query) {
   return { limit, offset };
 }
 
-module.exports = { HttpError, noEncontrado, validar, z, v, limpio, redondear, hoy, primeroDeMes, porId, paginado };
+module.exports = {
+  HttpError, noEncontrado, validar, z, v, limpio, redondear,
+  fechaHoraLocal, ahora, hoy, primeroDeMes, sumarDias, diaSiguiente, nombreCompleto, escaparRegex, paginado,
+};

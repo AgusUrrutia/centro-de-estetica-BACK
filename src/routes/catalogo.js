@@ -2,7 +2,6 @@
 // iguales a los del front (productos, tratamientos, fijos, config) para facilitar la migración.
 // Los ids son los numéricos de la base; `codigo` conserva el id viejo ('primer', 't_semi').
 const { Router } = require('express');
-const { query } = require('../db');
 const { requiere } = require('../auth');
 const { puede } = require('../permisos');
 const { cargarCatalogo } = require('../services/costos');
@@ -10,7 +9,7 @@ const { cargarCatalogo } = require('../services/costos');
 const r = Router();
 
 r.get('/', requiere('catalogo.ver'), async (req, res) => {
-  const cat = await cargarCatalogo(query, req.salonId);
+  const cat = await cargarCatalogo(null, req.salonId);
   const verCostos = puede(req.usuario, 'costos.ver');
   const s = cat.salon;
   res.json({

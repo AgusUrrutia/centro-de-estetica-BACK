@@ -1,0 +1,754 @@
+{
+ "productos": [
+  {
+   "id": "primer",
+   "categoria": "Manicuría",
+   "nombre": "Primer / Adherente",
+   "presentacion": "Unidad",
+   "contenido": 30,
+   "medida": "usos",
+   "costo": 15000,
+   "stock": 1,
+   "obs": "PAO: 12 meses"
+  },
+  {
+   "id": "base",
+   "categoria": "Manicuría",
+   "nombre": "Base Coat",
+   "presentacion": "Unidad",
+   "contenido": 30,
+   "medida": "usos",
+   "costo": 18000,
+   "stock": 1,
+   "obs": "PAO: 12 meses"
+  },
+  {
+   "id": "top",
+   "categoria": "Manicuría",
+   "nombre": "Top Coat",
+   "presentacion": "Unidad",
+   "contenido": 30,
+   "medida": "usos",
+   "costo": 18000,
+   "stock": 1,
+   "obs": "PAO: 12 meses"
+  },
+  {
+   "id": "alcohol",
+   "categoria": "Manicuría",
+   "nombre": "Alcohol / Sanitizante",
+   "presentacion": "Litro",
+   "contenido": 20,
+   "medida": "usos",
+   "costo": 4000,
+   "stock": 1,
+   "obs": "Uso diario frecuente"
+  },
+  {
+   "id": "semi",
+   "categoria": "Manicuría",
+   "nombre": "Geles / Esmaltes Semipermanentes",
+   "presentacion": "Unidad",
+   "contenido": 30,
+   "medida": "usos",
+   "costo": 12000,
+   "stock": 6,
+   "obs": "PAO: 18 meses"
+  },
+  {
+   "id": "limas",
+   "categoria": "Manicuría",
+   "nombre": "Limas y Buffer",
+   "presentacion": "Unidad",
+   "contenido": 5,
+   "medida": "usos",
+   "costo": 2500,
+   "stock": 10,
+   "obs": "Desgaste rápido / Descartable"
+  },
+  {
+   "id": "polygel",
+   "categoria": "Manicuría",
+   "nombre": "Polygel (Tubo)",
+   "presentacion": "Unidad",
+   "contenido": 36,
+   "medida": "porciones",
+   "costo": 22000,
+   "stock": 2,
+   "obs": "Kapping usa 2 porciones, esculpidas 3"
+  },
+  {
+   "id": "solution",
+   "categoria": "Manicuría",
+   "nombre": "Solution / Alcohol isopropílico",
+   "presentacion": "Unidad",
+   "contenido": 25,
+   "medida": "usos",
+   "costo": 8000,
+   "stock": 1,
+   "obs": "PAO: 12 meses"
+  },
+  {
+   "id": "gelcons",
+   "categoria": "Manicuría",
+   "nombre": "Gel de construcción",
+   "presentacion": "Unidad",
+   "contenido": 20,
+   "medida": "usos",
+   "costo": 20000,
+   "stock": 1,
+   "obs": "PAO: 12 meses"
+  },
+  {
+   "id": "moldes",
+   "categoria": "Manicuría",
+   "nombre": "Moldes / Tips Dual System",
+   "presentacion": "Caja",
+   "contenido": 20,
+   "medida": "usos",
+   "costo": 15000,
+   "stock": 1,
+   "obs": "Reutilizables/Descartables"
+  },
+  {
+   "id": "tipssoft",
+   "categoria": "Manicuría",
+   "nombre": "Tips de Soft Gel (Caja x 100)",
+   "presentacion": "Caja",
+   "contenido": 100,
+   "medida": "tips",
+   "costo": 25000,
+   "stock": 1,
+   "obs": "5 tips por servicio aprox."
+  },
+  {
+   "id": "gluegel",
+   "categoria": "Manicuría",
+   "nombre": "Adhesivo para Soft Gel (Glue Gel)",
+   "presentacion": "Unidad",
+   "contenido": 20,
+   "medida": "usos",
+   "costo": 18000,
+   "stock": 1,
+   "obs": "PAO: 12 meses"
+  },
+  {
+   "id": "kitlift",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Kit de Lifting (Lotion 1, 2, 3)",
+   "presentacion": "Kit",
+   "contenido": 22,
+   "medida": "usos",
+   "costo": 35000,
+   "stock": 1,
+   "obs": "PAO: 3 a 6 meses"
+  },
+  {
+   "id": "bighud",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Bighud / Moldes de silicona",
+   "presentacion": "Par",
+   "contenido": 20,
+   "medida": "usos",
+   "costo": 6000,
+   "stock": 5,
+   "obs": "Reutilizables esterilizados"
+  },
+  {
+   "id": "henna",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Tintura para cejas / Henna",
+   "presentacion": "Unidad",
+   "contenido": 20,
+   "medida": "usos",
+   "costo": 16000,
+   "stock": 1,
+   "obs": "PAO: 6 meses"
+  },
+  {
+   "id": "cera",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Cera / Bandas depilatorias",
+   "presentacion": "Pack",
+   "contenido": 25,
+   "medida": "usos",
+   "costo": 10000,
+   "stock": 1,
+   "obs": "Rendimiento por zona"
+  },
+  {
+   "id": "kitlam",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Kit de Laminado",
+   "presentacion": "Kit",
+   "contenido": 18,
+   "medida": "usos",
+   "costo": 32000,
+   "stock": 1,
+   "obs": "PAO: 3 a 6 meses"
+  },
+  {
+   "id": "esmpies",
+   "categoria": "Belleza de Pies",
+   "nombre": "Esmaltes y Base/Top de pies",
+   "presentacion": "Unidad",
+   "contenido": 30,
+   "medida": "usos",
+   "costo": 12000,
+   "stock": 4,
+   "obs": "PAO: 12 meses"
+  },
+  {
+   "id": "reconst",
+   "categoria": "Belleza de Pies",
+   "nombre": "Gel acrílico / Reconstructor",
+   "presentacion": "Unidad",
+   "contenido": 20,
+   "medida": "usos",
+   "costo": 20000,
+   "stock": 1,
+   "obs": "PAO: 12 meses"
+  },
+  {
+   "id": "exfol",
+   "categoria": "Belleza de Pies",
+   "nombre": "Exfoliante y Crema hidratante",
+   "presentacion": "Pote",
+   "contenido": 22,
+   "medida": "usos",
+   "costo": 18000,
+   "stock": 1,
+   "obs": "Uso por sesión de spa"
+  },
+  {
+   "id": "sales",
+   "categoria": "Belleza de Pies",
+   "nombre": "Sales de baño / Ablandador",
+   "presentacion": "Pote",
+   "contenido": 25,
+   "medida": "usos",
+   "costo": 15000,
+   "stock": 1,
+   "obs": "Uso por sesión de spa"
+  },
+  {
+   "id": "gelneutro",
+   "categoria": "Depilación Láser",
+   "nombre": "Gel neutro conductor",
+   "presentacion": "Litro",
+   "contenido": 22,
+   "medida": "usos",
+   "costo": 9000,
+   "stock": 1,
+   "obs": "Rendimiento por zona"
+  },
+  {
+   "id": "descart",
+   "categoria": "Depilación Láser",
+   "nombre": "Descartables (Camilla y barbijos)",
+   "presentacion": "Unidad",
+   "contenido": 1,
+   "medida": "unidades",
+   "costo": 300,
+   "stock": 50,
+   "obs": "100% Descartable"
+  },
+  {
+   "id": "gasas",
+   "categoria": "Retiro de Tatuajes",
+   "nombre": "Gasas y Solución fisiológica",
+   "presentacion": "Pack",
+   "contenido": 15,
+   "medida": "usos",
+   "costo": 5000,
+   "stock": 1,
+   "obs": "Uso por sesión"
+  },
+  {
+   "id": "aposit",
+   "categoria": "Retiro de Tatuajes",
+   "nombre": "Apósitos / Cinta micropore",
+   "presentacion": "Rollos",
+   "contenido": 20,
+   "medida": "usos",
+   "costo": 4000,
+   "stock": 1,
+   "obs": "Uso por sesión"
+  },
+  {
+   "id": "carbon",
+   "categoria": "Hollywood Peel",
+   "nombre": "Carbón activado líquido",
+   "presentacion": "Frasco",
+   "contenido": 22,
+   "medida": "usos",
+   "costo": 45000,
+   "stock": 1,
+   "obs": "Rendimiento por sesión"
+  },
+  {
+   "id": "geldesc",
+   "categoria": "Hollywood Peel",
+   "nombre": "Gel descongestivo post-peel",
+   "presentacion": "Pote",
+   "contenido": 25,
+   "medida": "usos",
+   "costo": 22000,
+   "stock": 1,
+   "obs": "PAO: 12 meses"
+  }
+ ],
+ "tratamientos": [
+  {
+   "id": "t_semi",
+   "categoria": "Manicuría",
+   "nombre": "Semipermanente",
+   "tipo": "individual",
+   "porSemana": 10,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "primer",
+     "cantidad": 1
+    },
+    {
+     "productoId": "base",
+     "cantidad": 1
+    },
+    {
+     "productoId": "top",
+     "cantidad": 1
+    },
+    {
+     "productoId": "alcohol",
+     "cantidad": 1
+    },
+    {
+     "productoId": "semi",
+     "cantidad": 1
+    },
+    {
+     "productoId": "limas",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_kpoly",
+   "categoria": "Manicuría",
+   "nombre": "Kapping Polygel",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "primer",
+     "cantidad": 1
+    },
+    {
+     "productoId": "base",
+     "cantidad": 1
+    },
+    {
+     "productoId": "top",
+     "cantidad": 1
+    },
+    {
+     "productoId": "alcohol",
+     "cantidad": 1
+    },
+    {
+     "productoId": "polygel",
+     "cantidad": 2
+    },
+    {
+     "productoId": "solution",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_kgel",
+   "categoria": "Manicuría",
+   "nombre": "Kapping Gel",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "primer",
+     "cantidad": 1
+    },
+    {
+     "productoId": "base",
+     "cantidad": 1
+    },
+    {
+     "productoId": "top",
+     "cantidad": 1
+    },
+    {
+     "productoId": "alcohol",
+     "cantidad": 1
+    },
+    {
+     "productoId": "gelcons",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_espoly",
+   "categoria": "Manicuría",
+   "nombre": "Esculpidas en Polygel",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "primer",
+     "cantidad": 1
+    },
+    {
+     "productoId": "base",
+     "cantidad": 1
+    },
+    {
+     "productoId": "top",
+     "cantidad": 1
+    },
+    {
+     "productoId": "alcohol",
+     "cantidad": 1
+    },
+    {
+     "productoId": "polygel",
+     "cantidad": 3
+    },
+    {
+     "productoId": "moldes",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_soft",
+   "categoria": "Manicuría",
+   "nombre": "Soft Gel",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "primer",
+     "cantidad": 1
+    },
+    {
+     "productoId": "base",
+     "cantidad": 1
+    },
+    {
+     "productoId": "top",
+     "cantidad": 1
+    },
+    {
+     "productoId": "alcohol",
+     "cantidad": 1
+    },
+    {
+     "productoId": "tipssoft",
+     "cantidad": 5
+    },
+    {
+     "productoId": "gluegel",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_lift",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Lifting de pestañas",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "kitlift",
+     "cantidad": 1
+    },
+    {
+     "productoId": "bighud",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_perf",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Perfilado de cejas",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "henna",
+     "cantidad": 1
+    },
+    {
+     "productoId": "cera",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_lam",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Laminado de cejas",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "kitlam",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_c1",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Combo: Lifting + Perfilado + Laminado",
+   "tipo": "combo",
+   "porSemana": 0,
+   "precio": 0,
+   "extra": 0,
+   "items": [],
+   "incluye": [
+    "t_lift",
+    "t_perf",
+    "t_lam"
+   ]
+  },
+  {
+   "id": "t_c2",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Combo: Lifting + Perfilado",
+   "tipo": "combo",
+   "porSemana": 0,
+   "precio": 0,
+   "extra": 0,
+   "items": [],
+   "incluye": [
+    "t_lift",
+    "t_perf"
+   ]
+  },
+  {
+   "id": "t_c3",
+   "categoria": "Pestañas y Cejas",
+   "nombre": "Combo: Perfilado + Laminado",
+   "tipo": "combo",
+   "porSemana": 0,
+   "precio": 0,
+   "extra": 0,
+   "items": [],
+   "incluye": [
+    "t_perf",
+    "t_lam"
+   ]
+  },
+  {
+   "id": "t_psemi",
+   "categoria": "Belleza de Pies",
+   "nombre": "Semipermanente en pies",
+   "tipo": "individual",
+   "porSemana": 10,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "esmpies",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_prec",
+   "categoria": "Belleza de Pies",
+   "nombre": "Reconstrucción",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "reconst",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_pspa",
+   "categoria": "Belleza de Pies",
+   "nombre": "Spa de pies (Otoño/Invierno)",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "exfol",
+     "cantidad": 1
+    },
+    {
+     "productoId": "sales",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_laser",
+   "categoria": "Depilación Láser",
+   "nombre": "Depilación Láser",
+   "tipo": "individual",
+   "porSemana": 10,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "gelneutro",
+     "cantidad": 1
+    },
+    {
+     "productoId": "descart",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_tattoo",
+   "categoria": "Retiro de Tatuajes",
+   "nombre": "Retiro de Tatuajes",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "gasas",
+     "cantidad": 1
+    },
+    {
+     "productoId": "aposit",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  },
+  {
+   "id": "t_peel",
+   "categoria": "Hollywood Peel",
+   "nombre": "Hollywood Peel",
+   "tipo": "individual",
+   "porSemana": 5,
+   "precio": 0,
+   "extra": 0,
+   "items": [
+    {
+     "productoId": "carbon",
+     "cantidad": 1
+    },
+    {
+     "productoId": "geldesc",
+     "cantidad": 1
+    }
+   ],
+   "incluye": []
+  }
+ ],
+ "fijos": [
+  {
+   "id": "f0",
+   "categoria": "Alquiler",
+   "detalle": "",
+   "monto": 0,
+   "obs": ""
+  },
+  {
+   "id": "f1",
+   "categoria": "Luz",
+   "detalle": "",
+   "monto": 0,
+   "obs": ""
+  },
+  {
+   "id": "f2",
+   "categoria": "Gas",
+   "detalle": "",
+   "monto": 0,
+   "obs": ""
+  },
+  {
+   "id": "f3",
+   "categoria": "Agua",
+   "detalle": "",
+   "monto": 0,
+   "obs": ""
+  },
+  {
+   "id": "f4",
+   "categoria": "Internet",
+   "detalle": "",
+   "monto": 0,
+   "obs": ""
+  },
+  {
+   "id": "f5",
+   "categoria": "Limpieza",
+   "detalle": "",
+   "monto": 0,
+   "obs": ""
+  },
+  {
+   "id": "f6",
+   "categoria": "Publicidad/Marketing",
+   "detalle": "",
+   "monto": 0,
+   "obs": ""
+  },
+  {
+   "id": "f7",
+   "categoria": "Sueldos/Comisiones",
+   "detalle": "",
+   "monto": 0,
+   "obs": ""
+  }
+ ],
+ "config": {
+  "margen": 50,
+  "diasMes": 20,
+  "diasSemana": 5,
+  "redondeo": 500
+ }
+}

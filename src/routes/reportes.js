@@ -1,7 +1,7 @@
 // Reportes: lo REAL (atenciones registradas, gastos) y la PROYECCIÓN (lo que hoy calcula la pestaña Consumo).
 const { Router } = require('express');
-const { query } = require('../db');
-const { validar, z, v, hoy, primeroDeMes, redondear } = require('../util');
+const { col, mapaPorId } = require('../db');
+const { validar, z, v, hoy, primeroDeMes, redondear, diaSiguiente, nombreCompleto } = require('../util');
 const { requiere } = require('../auth');
 const { cargarCatalogo } = require('../services/costos');
 
@@ -15,45 +15,53 @@ r.get('/resumen', async (req, res) => {
   const d = rango(req.query);
   const desde = d.desde ?? primeroDeMes();
   const hasta = d.hasta ?? hoy();
-  const W = "a.salon_id = ? AND a.estado = 'registrada' AND a.fecha >= ? AND a.fecha < DATE_ADD(?, INTERVAL 1 DAY)";
-  const P = [req.salonId, desde, hasta];
-  const SUMAS = `COUNT(*) AS atenciones, COALESCE(SUM(a.precio_cobrado), 0) AS ingresos,
-    COALESCE(SUM(a.costo_insumos), 0) AS insumos, COALESCE(SUM(a.comision_monto), 0) AS comisiones`;
-
-  const [tot] = await query(`SELECT ${SUMAS} FROM atenciones a WHERE ${W}`, P);
-  const porTratamiento = await query(
-    `SELECT t.id, t.nombre, ${SUMAS} FROM atenciones a JOIN tratamientos t ON t.id = a.tratamiento_id
-     WHERE ${W} GROUP BY t.id, t.nombre ORDER BY ingresos DESC`, P);
-  const porEmpleado = await query(
-    `SELECT u.id, CONCAT_WS(' ', u.nombre, u.apellido) AS nombre, ${SUMAS} FROM atenciones a JOIN usuarios u ON u.id = a.usuario_id
-     WHERE ${W} GROUP BY u.id, u.nombre, u.apellido ORDER BY ingresos DESC`, P);
-  const porMedioPago = await query(
-    `SELECT COALESCE(a.medio_pago, 'sin dato') AS medio_pago, COUNT(*) AS atenciones, COALESCE(SUM(a.precio_cobrado), 0) AS ingresos
-     FROM atenciones a WHERE ${W} GROUP BY a.medio_pago ORDER BY ingresos DESC`, P);
-  const gastos = await query(
-    `SELECT categoria, COALESCE(SUM(monto), 0) AS total FROM gastos WHERE salon_id = ? AND fecha BETWEEN ? AND ?
-     GROUP BY categoria ORDER BY total DESC`, P);
-  const totalGastos = gastos.reduce((a, g) => a + Number(g.total), 0);
+  const match = { salon_id: req.salonId, estado: 'registrada', fecha: { $gte: desde, $lt: diaSiguiente(hasta) } };
+  const SUMAS = {
+    atenciones: { $sum: 1 }, ingresos: { $sum: '$precio_cobrado' },
+    insumos: { $sum: '$costo_insumos' }, comisiones: { $sum: '$comision_monto' },
+  };
+  const agrupar = (clave) => col('atenciones').aggregate([{ $match: match }, { $group: { _id: clave, ...SUMAS } }]).toArray();
+  const [tot, porT, porU, porMP, gastos] = await Promise.all([
+    agrupar(null),
+    agrupar('$tratamiento_id'),
+    agrupar('$usuario_id'),
+    agrupar('$medio_pago'),
+    col('gastos').aggregate([
+      { $match: { salon_id: req.salonId, fecha: { $gte: desde, $lte: hasta } } },
+      { $group: { _id: '$categoria', total: { $sum: '$monto' } } },
+    ]).toArray(),
+  ]);
+  const [ts, us] = await Promise.all([
+    mapaPorId('tratamientos', porT.map((x) => x._id), { nombre: 1 }),
+    mapaPorId('usuarios', porU.map((x) => x._id), { nombre: 1, apellido: 1 }),
+  ]);
+  const sumas = (x) => ({
+    atenciones: x?.atenciones || 0, ingresos: redondear(x?.ingresos), insumos: redondear(x?.insumos), comisiones: redondear(x?.comisiones),
+  });
+  const porIngresos = (a, b) => b.ingresos - a.ingresos;
+  const t = sumas(tot[0]);
+  const gastosCat = gastos.map((g) => ({ categoria: g._id, total: redondear(g.total) })).sort((a, b) => b.total - a.total);
+  const totalGastos = gastosCat.reduce((a, g) => a + g.total, 0);
 
   res.json({
     desde, hasta,
     totales: {
-      ...tot,
+      ...t,
       gastos: redondear(totalGastos),
       // Insumos de compras ya están en gastos (categoría Insumos); el costo_insumos de atenciones es informativo
-      resultado: redondear(tot.ingresos - tot.comisiones - totalGastos),
-      margen_bruto: redondear(tot.ingresos - tot.insumos - tot.comisiones),
+      resultado: redondear(t.ingresos - t.comisiones - totalGastos),
+      margen_bruto: redondear(t.ingresos - t.insumos - t.comisiones),
     },
-    por_tratamiento: porTratamiento,
-    por_empleado: porEmpleado,
-    por_medio_pago: porMedioPago,
-    gastos_por_categoria: gastos,
+    por_tratamiento: porT.map((x) => ({ id: x._id, nombre: ts.get(x._id)?.nombre ?? null, ...sumas(x) })).sort(porIngresos),
+    por_empleado: porU.map((x) => ({ id: x._id, nombre: nombreCompleto(us.get(x._id)), ...sumas(x) })).sort(porIngresos),
+    por_medio_pago: porMP.map((x) => ({ medio_pago: x._id ?? 'sin dato', atenciones: x.atenciones, ingresos: redondear(x.ingresos) })).sort(porIngresos),
+    gastos_por_categoria: gastosCat,
   });
 });
 
 // GET /reportes/proyeccion → mismos números que la pestaña "Consumo" del index.html (según atenciones/semana estimadas)
 r.get('/proyeccion', async (req, res) => {
-  const cat = await cargarCatalogo(query, req.salonId);
+  const cat = await cargarCatalogo(null, req.salonId);
   const sm = cat.semanasMes();
   const cons = cat.consumoSemanal();
 

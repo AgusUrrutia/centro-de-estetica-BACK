@@ -1,13 +1,14 @@
 // ABM de tablas simples, armados con crud.js
-const { HttpError, z, v, porId } = require('../util');
+const { HttpError, z, v, escaparRegex, diaSiguiente } = require('../util');
+const { col, ses, porId } = require('../db');
 const { crud } = require('./crud');
 
 // ---- Gastos fijos (presupuesto mensual; S.fijos del index.html) ----
 const gastosFijos = crud({
-  tabla: 'gastos_fijos',
+  coleccion: 'gastos_fijos',
   entidad: 'gasto fijo',
   permiso: 'gastos.gestionar',
-  orden: 'orden, id',
+  orden: { orden: 1, _id: 1 },
   bajaLogica: true,
   auditar: true,
   esquema: z.object({
@@ -22,10 +23,10 @@ const gastosFijos = crud({
 
 // ---- Gastos reales (lo efectivamente pagado) ----
 const gastos = crud({
-  tabla: 'gastos',
+  coleccion: 'gastos',
   entidad: 'gasto',
   permiso: 'gastos.gestionar',
-  orden: 'fecha DESC, id DESC',
+  orden: { fecha: -1, _id: -1 },
   auditar: true,
   esquema: z.object({
     fecha: v.fecha,
@@ -36,23 +37,26 @@ const gastos = crud({
     gasto_fijo_id: v.idOpc,
     comprobante_url: v.txtOpc(255),
   }),
-  filtros(req, w, p) {
-    if (req.query.desde) { w.push('fecha >= ?'); p.push(req.query.desde); }
-    if (req.query.hasta) { w.push('fecha <= ?'); p.push(req.query.hasta); }
-    if (req.query.categoria) { w.push('categoria = ?'); p.push(String(req.query.categoria)); }
+  filtros(req, f) {
+    if (req.query.desde || req.query.hasta) {
+      f.fecha = {};
+      if (req.query.desde) f.fecha.$gte = String(req.query.desde);
+      if (req.query.hasta) f.fecha.$lte = String(req.query.hasta);
+    }
+    if (req.query.categoria) f.categoria = String(req.query.categoria);
   },
-  async antesDeGuardar(q, req, d) {
-    if (d.gasto_fijo_id) await porId(q, 'gastos_fijos', d.gasto_fijo_id, req.salonId, 'Gasto fijo');
+  async antesDeGuardar(s, req, d) {
+    if (d.gasto_fijo_id) await porId('gastos_fijos', d.gasto_fijo_id, req.salonId, 'Gasto fijo', s);
   },
   alCrear: (req) => ({ usuario_id: req.usuario.id }),
 });
 
 // ---- Clientes ----
 const clientes = crud({
-  tabla: 'clientes',
+  coleccion: 'clientes',
   entidad: 'cliente',
   permiso: 'clientes.gestionar',
-  orden: 'apellido, nombre',
+  orden: { apellido: 1, nombre: 1 },
   bajaLogica: true,
   esquema: z.object({
     nombre: v.txt(80),
@@ -63,21 +67,24 @@ const clientes = crud({
     notas: z.preprocess((x) => (x === '' ? null : x), z.string().max(5000).nullable()).optional(),
     activo: v.bool.optional(),
   }),
-  filtros(req, w, p) {
+  filtros(req, f) {
     if (req.query.q) {
-      w.push("(CONCAT_WS(' ', nombre, apellido) LIKE ? OR telefono LIKE ? OR email LIKE ?)");
-      const t = `%${req.query.q}%`;
-      p.push(t, t, t);
+      const re = escaparRegex(String(req.query.q).trim());
+      f.$or = [
+        { $expr: { $regexMatch: { input: { $concat: ['$nombre', ' ', { $ifNull: ['$apellido', ''] }] }, regex: re, options: 'i' } } },
+        { telefono: { $regex: re, $options: 'i' } },
+        { email: { $regex: re, $options: 'i' } },
+      ];
     }
   },
 });
 
 // ---- Turnos (agenda) ----
 const turnos = crud({
-  tabla: 'turnos',
+  coleccion: 'turnos',
   entidad: 'turno',
   permiso: 'turnos.gestionar',
-  orden: 'inicio',
+  orden: { inicio: 1, _id: 1 },
   esquema: z.object({
     cliente_id: v.idOpc,
     usuario_id: v.idOpc,
@@ -87,19 +94,22 @@ const turnos = crud({
     estado: z.enum(['reservado', 'confirmado', 'atendido', 'ausente', 'cancelado']).optional(),
     notas: v.txtOpc(255),
   }),
-  filtros(req, w, p) {
-    if (req.query.desde) { w.push('inicio >= ?'); p.push(req.query.desde); }
-    if (req.query.hasta) { w.push('inicio < DATE_ADD(?, INTERVAL 1 DAY)'); p.push(req.query.hasta); }
-    if (req.query.usuario_id) { w.push('usuario_id = ?'); p.push(Number(req.query.usuario_id)); }
-    if (req.query.estado) { w.push('estado = ?'); p.push(String(req.query.estado)); }
+  filtros(req, f) {
+    if (req.query.desde || req.query.hasta) {
+      f.inicio = {};
+      if (req.query.desde) f.inicio.$gte = String(req.query.desde);
+      if (req.query.hasta) f.inicio.$lt = diaSiguiente(String(req.query.hasta));
+    }
+    if (req.query.usuario_id) f.usuario_id = Number(req.query.usuario_id);
+    if (req.query.estado) f.estado = String(req.query.estado);
   },
-  async antesDeGuardar(q, req, d, id) {
-    if (d.cliente_id) await porId(q, 'clientes', d.cliente_id, req.salonId, 'Cliente');
-    if (d.usuario_id) await porId(q, 'usuarios', d.usuario_id, req.salonId, 'Empleada');
-    if (d.tratamiento_id) await porId(q, 'tratamientos', d.tratamiento_id, req.salonId, 'Tratamiento');
+  async antesDeGuardar(s, req, d, id) {
+    if (d.cliente_id) await porId('clientes', d.cliente_id, req.salonId, 'Cliente', s);
+    if (d.usuario_id) await porId('usuarios', d.usuario_id, req.salonId, 'Empleada', s);
+    if (d.tratamiento_id) await porId('tratamientos', d.tratamiento_id, req.salonId, 'Tratamiento', s);
     let { inicio, fin } = d;
     if (id && (!inicio || !fin)) {
-      const [t] = await q('SELECT inicio, fin FROM turnos WHERE id = ?', [id]);
+      const t = await col('turnos').findOne({ _id: id }, ses(s, { projection: { inicio: 1, fin: 1 } }));
       inicio = inicio || t.inicio; fin = fin || t.fin;
     }
     if (inicio && fin && fin <= inicio) throw new HttpError(400, 'El fin del turno debe ser posterior al inicio');

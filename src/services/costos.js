@@ -2,6 +2,7 @@
 // costoInsumos(), fijoPorAtencion(), calc() y consumoSemanal(). Si cambia la fórmula en un lado,
 // cambiarla en el otro (o, una vez migrado el front, dejarla solo acá).
 const { redondear } = require('../util');
+const { col, ses, doc, ES } = require('../db');
 
 class Catalogo {
   constructor({ salon, categorias, productos, tratamientos, fijos }) {
@@ -86,29 +87,28 @@ class Catalogo {
   }
 }
 
-/** Carga todo el catálogo del salón (incluye inactivos, para resolver historial). */
-async function cargarCatalogo(q, salonId) {
-  const [salon] = await q('SELECT * FROM salones WHERE id = ?', [salonId]);
-  const categorias = await q('SELECT * FROM categorias WHERE salon_id = ? ORDER BY orden, nombre', [salonId]);
-  const productos = await q(
-    `SELECT p.*, c.nombre AS categoria FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
-     WHERE p.salon_id = ? ORDER BY c.orden, p.id`, [salonId]);
-  const tratamientos = await q(
-    `SELECT t.*, c.nombre AS categoria FROM tratamientos t LEFT JOIN categorias c ON c.id = t.categoria_id
-     WHERE t.salon_id = ? ORDER BY c.orden, t.orden, t.id`, [salonId]);
-  const items = await q(
-    `SELECT tp.tratamiento_id, tp.producto_id, tp.cantidad FROM tratamiento_productos tp
-     JOIN tratamientos t ON t.id = tp.tratamiento_id WHERE t.salon_id = ?`, [salonId]);
-  const incluye = await q(
-    `SELECT ct.combo_id, ct.tratamiento_id FROM combo_tratamientos ct
-     JOIN tratamientos t ON t.id = ct.combo_id WHERE t.salon_id = ?`, [salonId]);
-  const fijos = await q('SELECT * FROM gastos_fijos WHERE salon_id = ? AND activo = 1 ORDER BY orden, id', [salonId]);
+/** Carga todo el catálogo del salón (incluye inactivos, para resolver historial). Documentos con `id`. */
+async function cargarCatalogo(s, salonId) {
+  const o = ses(s);
+  const [salonDoc, cats, prods, trats, fijosDocs] = await Promise.all([
+    col('salones').findOne({ _id: salonId }, o),
+    col('categorias').find({ salon_id: salonId }, { ...o, collation: ES }).sort({ orden: 1, nombre: 1 }).toArray(),
+    col('productos').find({ salon_id: salonId }, o).toArray(),
+    col('tratamientos').find({ salon_id: salonId }, o).toArray(),
+    col('gastos_fijos').find({ salon_id: salonId, activo: 1 }, o).sort({ orden: 1, _id: 1 }).toArray(),
+  ]);
+  const categorias = cats.map(doc);
+  const cat = new Map(categorias.map((c) => [c.id, c]));
+  // Orden como el viejo "ORDER BY c.orden, ..." (sin categoría primero)
+  const ordenCat = (x) => (x.categoria_id != null && cat.has(x.categoria_id) ? cat.get(x.categoria_id).orden : -Infinity);
+  const conCategoria = (x) => ({ ...doc(x), categoria: cat.get(x.categoria_id)?.nombre ?? null });
 
-  const porId = new Map(tratamientos.map((t) => [t.id, Object.assign(t, { items: [], incluye: [] })]));
-  for (const it of items) porId.get(it.tratamiento_id)?.items.push({ producto_id: it.producto_id, cantidad: it.cantidad });
-  for (const ct of incluye) porId.get(ct.combo_id)?.incluye.push(ct.tratamiento_id);
+  const productos = prods.map(conCategoria).sort((a, b) => ordenCat(a) - ordenCat(b) || a.id - b.id);
+  const tratamientos = trats
+    .map((t) => ({ ...conCategoria(t), items: (t.items || []).map((i) => ({ ...i })), incluye: [...(t.incluye || [])] }))
+    .sort((a, b) => ordenCat(a) - ordenCat(b) || a.orden - b.orden || a.id - b.id);
 
-  return new Catalogo({ salon, categorias, productos, tratamientos, fijos });
+  return new Catalogo({ salon: doc(salonDoc), categorias, productos, tratamientos, fijos: fijosDocs.map(doc) });
 }
 
 module.exports = { Catalogo, cargarCatalogo };

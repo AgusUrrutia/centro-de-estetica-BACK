@@ -1,11 +1,13 @@
-// Test de integración contra la base real (la del .env). Crea un salón de prueba con el superadmin del seed,
-// ejercita los flujos principales y al final borra todo lo que creó. No toca los datos del salón demo.
-// Uso: npm test   (requiere MariaDB corriendo y db/schema.sql + db/seed.sql aplicados)
+// Test de integración contra MongoDB. Usa una base aparte (centro_estetica_test): la crea con el seed de demostración,
+// ejercita los flujos principales y la borra al final. Nunca toca la base de trabajo.
+// Uso: npm test   (MongoDB local; para probar con transacciones: MONGODB_URI de un replica set)
+process.env.MONGODB_DB = process.env.MONGODB_DB_TEST || 'centro_estetica_test';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { crearApp } = require('../src/app');
-const { pool } = require('../src/db');
 const cfg = require('../src/config');
+const { crearApp } = require('../src/app');
+const { listo, cerrar } = require('../src/db');
+const { cargarDemo, esLocal } = require('../db/seed');
 
 let server, base, salonId;
 const slug = `test-${Date.now()}`;
@@ -23,6 +25,12 @@ async function api(method, path, body, quien = 'dueno', extraHeaders = {}) {
 const login = async (email, password) => (await api('POST', '/auth/login', { email, password }, null)).data;
 
 before(async () => {
+  if (!esLocal(cfg.mongo.uri)) throw new Error('Los tests solo corren contra un MongoDB local');
+  const { db, conTx } = await listo();
+  console.log(`# MongoDB ${cfg.mongo.uri} / ${cfg.mongo.db} — transacciones: ${conTx ? 'sí (replica set)' : 'no (standalone)'}`);
+  await db.dropDatabase();
+  await cerrar();
+  await cargarDemo();
   server = crearApp().listen(0);
   base = `http://127.0.0.1:${server.address().port}${cfg.basePath}`;
   tokens.super = (await login('admin@estetica.local', 'Demo1234')).token;
@@ -30,30 +38,10 @@ before(async () => {
 });
 
 after(async () => {
-  if (salonId) {
-    const c = await pool.getConnection();
-    try {
-      for (const sql of [
-        'DELETE FROM movimientos_stock WHERE salon_id = ?',
-        'DELETE ap FROM atencion_productos ap JOIN atenciones a ON a.id = ap.atencion_id WHERE a.salon_id = ?',
-        'DELETE FROM gastos WHERE salon_id = ?',
-        'DELETE FROM atenciones WHERE salon_id = ?',
-        'DELETE ci FROM compra_items ci JOIN compras c ON c.id = ci.compra_id WHERE c.salon_id = ?',
-        'DELETE FROM compras WHERE salon_id = ?',
-        'DELETE FROM turnos WHERE salon_id = ?',
-        'DELETE FROM clientes WHERE salon_id = ?',
-        'DELETE FROM tratamientos WHERE salon_id = ?',
-        'DELETE FROM productos WHERE salon_id = ?',
-        'DELETE FROM categorias WHERE salon_id = ?',
-        'DELETE FROM gastos_fijos WHERE salon_id = ?',
-        'DELETE FROM auditoria WHERE salon_id = ?',
-        'DELETE FROM usuarios WHERE salon_id = ?',
-        'DELETE FROM salones WHERE id = ?',
-      ]) await c.query(sql, [salonId]);
-    } finally { c.release(); }
-  }
   server?.close();
-  await pool.end();
+  const { db } = await listo();
+  await db.dropDatabase();
+  await cerrar();
 });
 
 test('salón nuevo + dueño (superadmin)', async () => {

@@ -1,37 +1,48 @@
 # estetica-api
 
-API REST de App Estética (multi-salón). Node 20 + Express 5 + MariaDB/MySQL (mysql2).
+API REST de App Estética (multi-salón). Node 20 + Express 5 + **MongoDB** (driver oficial). Se publica en **Vercel**.
 Es un proyecto **independiente**: se despliega solo, sin el front. El front (web y Android) la consume por HTTP.
 
-## Puesta en marcha
+## Puesta en marcha (local)
+Necesita MongoDB local (`mongodb://127.0.0.1:27017`) o cualquier `MONGODB_URI`.
 ```bash
-cd api
 npm install
-cp .env.example .env        # completar datos de la base
-npm run dev                 # recarga al guardar (node --watch)
-npm start                   # producción
-npm test                    # integración contra la base del .env (crea y borra un salón de prueba)
+cp .env.example .env              # MONGODB_URI / MONGODB_DB
+npm run seed                      # carga el salón demo (Gaby) + catálogo del Excel. --reemplazar para empezar de cero
+npm run dev                       # http://localhost:3001/api (recarga al guardar)
+npm test                          # integración en una base aparte (centro_estetica_test) que se crea y se borra
 ```
-La base se crea con los scripts de `db/` (**`schema.sql` hace `DROP DATABASE estetica`**):
-```bash
-mysql -u root < db/schema.sql
-mysql -u root --default-character-set=utf8mb4 < db/seed.sql
-```
-`db/generar_seed.js` regenera `seed.sql` desde el index.html original (no incluido en este repo).
-Usuarios demo (contraseña `Demo1234`): `admin@estetica.local` (superadmin), `dueno@demo.local`, `empleada@demo.local`.
+Usuarios demo (contraseña `Demo1234`): `admin@estetica.local` (superadmin), `dueno@demo.local` (Gaby), `empleada@demo.local`.
+El seed de demo **solo corre contra un Mongo local** (tiene contraseñas conocidas).
 
 ## Convenciones
 - Prefijo `BASE_PATH` (por defecto `/api`). Todo es JSON.
 - Auth: `POST /api/auth/login` → `{ token, expira_en, usuario, salon, permisos }`. Mandar `Authorization: Bearer <token>`.
-  Tokens opacos guardados hasheados en `sesiones` (revocables; la baja de un usuario cierra sus sesiones).
+  Tokens opacos guardados hasheados en `sesiones` (revocables; la baja de un usuario cierra sus sesiones; las vencidas se borran solas).
 - **Multi-salón**: el `salon_id` sale del token, nunca del body/URL. El superadmin elige salón con el header `X-Salon-Id`.
 - **Permisos**: `src/permisos.js` es el único lugar donde se asignan a roles (matriz provisoria). Las rutas piden
   `requiere('permiso')`. Sin `costos.ver` la API quita costos/márgenes de las respuestas.
 - Errores: `{ error, detalle? }` con 400 (validación, `detalle` = campos), 401, 403, 404, 409 (duplicado/relacionado), 429, 500.
 - Listados con `?limit=&offset=` (máx. 1000) y filtros por query string. Fechas `YYYY-MM-DD` / `YYYY-MM-DD HH:MM`.
 - Bajas lógicas (`activo = 0`) en usuarios, productos, tratamientos, clientes y gastos fijos. `?activos=0` lista todo.
-- **Stock**: solo cambia vía `services/stock.js#moverStock` (siempre escribe `movimientos_stock`). Stock en envases.
+- **Stock**: solo cambia vía `services/stock.js#moverStock` (operación atómica + siempre escribe `movimientos_stock`). Stock en envases.
 - Cálculos de costos/precios: `services/costos.js` (port 1:1 de `calc()`/`usoDe()` del index.html).
+
+
+## Modelo en MongoDB (`src/db.js`)
+- **Ids numéricos**: cada colección usa `_id` 1, 2, 3… (contador en `contadores`), y la API lo devuelve como `id`.
+  Así las respuestas son las mismas que con MySQL y el front no cambió.
+- **Fechas como texto** en hora de Argentina: `'YYYY-MM-DD HH:MM:SS'` / `'YYYY-MM-DD'` (se ordenan y filtran bien como texto).
+- **Booleanos 0/1**, montos como números (`redondear()` donde antes había DECIMAL).
+- **Embebidos**: la receta (`items`) y la composición de combos (`incluye`) van dentro de cada tratamiento; el material usado
+  (`productos`) dentro de cada atención; los ítems dentro de cada compra.
+- Colecciones: `salones`, `usuarios`, `sesiones`, `intentos_login` (TTL), `categorias`, `productos`, `tratamientos`,
+  `gastos_fijos`, `gastos`, `clientes`, `turnos`, `atenciones`, `compras`, `movimientos_stock`, `auditoria`, `contadores`.
+  Los índices se crean solos al conectar (`asegurarIndices`). Valores por defecto en `DEFAULTS`.
+- **Transacciones** (`tx()`): se usan si el servidor es replica set (Atlas lo es). Un Mongo local "standalone" no las
+  soporta: ahí todo corre igual pero sin transacción (solo desarrollo). Las validaciones se hacen antes de escribir.
+  Para probar con transacciones en local: un `mongod --replSet rs0` aparte y `MONGODB_URI=mongodb://127.0.0.1:27018/?replicaSet=rs0 npm test`.
+- `db/catalogo-excel.json`: datos del Excel original (los generó `db/extraer-catalogo.js` desde el index.html legado).
 
 ## Endpoints
 | Método y ruta | Permiso | Descripción |
@@ -64,9 +75,23 @@ Usuarios demo (contraseña `Demo1234`): `admin@estetica.local` (superadmin), `du
 | `GET /reportes/resumen` | `reportes.ver` | real: `?desde&hasta` (default mes actual) |
 | `GET /reportes/proyeccion` | `reportes.ver` | estimado: lo de la pestaña Consumo |
 
-## Despliegue
-- Cualquier host con Node ≥ 20 (VPS con pm2/systemd, Railway, Render...). Variables en `.env` o en el panel del host.
-- Detrás de un proxy (nginx/Apache) con HTTPS; `trust proxy` ya está activo.
-- En producción: `CORS_ORIGINS` con los orígenes reales del front (incluir `capacitor://localhost` y `http://localhost` para la app Android),
-  usuario de base propio (no root) y cambiar las contraseñas demo.
-- El freno de fuerza bruta del login es en memoria: con varias instancias, moverlo a la base o a Redis.
+## Despliegue en Vercel
+`api/index.js` exporta la app Express como una función serverless; `vercel.json` manda todas las rutas ahí
+(`/api/...` funciona igual que en local). `public/` es solo una página informativa en la raíz.
+
+1. **MongoDB Atlas** (mismo cluster que "Gastos del mes", base aparte `centro_estetica`):
+   *Network Access* debe permitir `0.0.0.0/0` (Vercel no tiene IP fija).
+2. En Vercel: *Add New → Project* → importar el repo `centro-de-estetica-BACK` (Framework: Other, sin build).
+   O desde esta carpeta: `npx vercel login`, `npx vercel`, `npx vercel --prod`.
+3. *Settings → Environment Variables* (Production y Preview):
+   - `MONGODB_URI` = la cadena de Atlas (`mongodb+srv://…`) · `MONGODB_DB` = `centro_estetica`
+   - `CORS_ORIGINS` = orígenes del front, separados por coma (la web publicada y, para la app Android, `https://localhost`)
+   - opcionales: `TOKEN_DIAS`, `ZONA_HORARIA`
+4. Crear el primer superadmin en Atlas (desde la PC, con la cadena de Atlas):
+   `MONGODB_URI="mongodb+srv://…" npm run superadmin -- <email> <contraseña>`.
+   Con ese usuario se dan de alta los salones y sus dueños desde la app (pantalla Salones).
+5. Probar `https://<proyecto>.vercel.app/api/health` → `{"ok":true,"db":"ok"}` y poner esa URL (`…/api`) en
+   `VITE_API_URL` del front (o en "Servidor" del login).
+
+Notas: el freno de fuerza bruta del login se guarda en la base (`intentos_login`), así funciona entre invocaciones.
+`MOSTRAR_ERRORES=1` solo en desarrollo.

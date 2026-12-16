@@ -1,7 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const cfg = require('./config');
-const { pool } = require('./db');
+const { listo } = require('./db');
 const { HttpError } = require('./util');
 const { autenticar, requiereSalon } = require('./auth');
 const s = require('./routes/simples');
@@ -9,7 +9,7 @@ const s = require('./routes/simples');
 function crearApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', true); // req.ip correcto detrás de nginx/Apache
+  app.set('trust proxy', true); // req.ip correcto detrás de Vercel / un proxy
   app.use(cors({
     origin: cfg.corsOrigins === '*' ? true : cfg.corsOrigins.split(',').map((x) => x.trim()),
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Salon-Id'],
@@ -17,10 +17,13 @@ function crearApp() {
   app.use(express.json({ limit: '1mb' }));
 
   const api = express.Router();
+  // Conexión a MongoDB (se abre una vez y se reutiliza; en Vercel, entre invocaciones del mismo proceso)
+  api.use(async (req, res, next) => { await listo(); next(); });
 
   // ---- Públicas ----
   api.get('/health', async (req, res) => {
-    await pool.query('SELECT 1');
+    const { db } = await listo();
+    await db.command({ ping: 1 });
     res.json({ ok: true, db: 'ok' });
   });
   api.use('/auth', require('./routes/auth')); // /auth/login es pública; el resto del router pide token
@@ -55,12 +58,14 @@ function crearApp() {
   app.use((err, req, res, next) => {
     if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, detalle: err.detalle });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'El cuerpo no es JSON válido' });
-    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ya existe un registro con esos datos', detalle: err.sqlMessage });
-    if (err.code === 'ER_ROW_IS_REFERENCED_2' || err.code === 'ER_NO_REFERENCED_ROW_2') {
-      return res.status(409).json({ error: 'El registro está relacionado con otros datos', detalle: err.sqlMessage });
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'Ya existe un registro con esos datos', detalle: Object.keys(err.keyValue || {}).join(', ') || undefined });
     }
     console.error(new Date().toISOString(), req.method, req.originalUrl, err);
-    res.status(500).json({ error: 'Error interno del servidor' });
+    if (/MongoServerSelectionError|MongoNetworkError/.test(err.name)) {
+      return res.status(503).json({ error: 'No se pudo conectar con la base de datos', detalle: cfg.mostrarErrores ? err.message : undefined });
+    }
+    res.status(500).json({ error: 'Error interno del servidor', detalle: cfg.mostrarErrores ? err.message : undefined });
   });
 
   return app;

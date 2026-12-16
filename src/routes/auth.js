@@ -1,33 +1,28 @@
 const { Router } = require('express');
 const bcrypt = require('bcryptjs');
-const { query, tx } = require('../db');
-const { HttpError, validar, z, v } = require('../util');
+const { col, tx, ses, doc } = require('../db');
+const { HttpError, validar, z, ahora } = require('../util');
 const { crearSesion, autenticar } = require('../auth');
 const { permisosDe } = require('../permisos');
 const { auditar } = require('../services/auditoria');
 
 const r = Router();
 
-// Freno simple contra fuerza bruta: 8 intentos fallidos por email cada 15 minutos (en memoria).
-const fallos = new Map();
+// Freno contra fuerza bruta: 8 intentos fallidos por email cada 15 minutos. Se guarda en la base (no en memoria)
+// porque en Vercel cada invocación puede correr en otro proceso. La colección se limpia sola (índice TTL).
 const VENTANA_MS = 15 * 60 * 1000;
-function bloqueado(email) {
-  const f = fallos.get(email);
-  if (!f) return false;
-  if (Date.now() - f.desde > VENTANA_MS) { fallos.delete(email); return false; }
-  return f.n >= 8;
-}
-function registrarFallo(email) {
-  const f = fallos.get(email);
-  if (!f || Date.now() - f.desde > VENTANA_MS) fallos.set(email, { n: 1, desde: Date.now() });
-  else f.n++;
-}
+const MAX_FALLOS = 8;
+const bloqueado = async (email) =>
+  (await col('intentos_login').countDocuments({ email, fecha: { $gt: new Date(Date.now() - VENTANA_MS) } })) >= MAX_FALLOS;
+const registrarFallo = (email, req) => col('intentos_login').insertOne({ email, ip: req.ip ?? null, fecha: new Date() });
 
-const COLS_SALON = `id, slug, nombre, logo_url, color_primario, color_suave, margen_objetivo, dias_mes, dias_semana,
-  redondeo, moneda, zona_horaria`;
+const CAMPOS_SALON = {
+  slug: 1, nombre: 1, logo_url: 1, color_primario: 1, color_suave: 1, margen_objetivo: 1, dias_mes: 1, dias_semana: 1,
+  redondeo: 1, moneda: 1, zona_horaria: 1,
+};
 
 async function perfil(usuario, salonId) {
-  const [salon] = salonId ? await query(`SELECT ${COLS_SALON} FROM salones WHERE id = ?`, [salonId]) : [null];
+  const salon = salonId ? doc(await col('salones').findOne({ _id: salonId }, { projection: CAMPOS_SALON })) : null;
   const { sesion_id, ...u } = usuario;
   return { usuario: u, salon: salon || null, permisos: permisosDe(usuario) };
 }
@@ -41,29 +36,27 @@ const esquemaLogin = z.object({
 // POST /auth/login → { token, expira_en, usuario, salon, permisos }
 r.post('/login', async (req, res) => {
   const d = validar(esquemaLogin, req.body);
-  if (bloqueado(d.email)) throw new HttpError(429, 'Demasiados intentos. Probá de nuevo en unos minutos.');
+  if (await bloqueado(d.email)) throw new HttpError(429, 'Demasiados intentos. Probá de nuevo en unos minutos.');
 
-  const [u] = await query(
-    `SELECT u.*, sa.activo AS salon_activo FROM usuarios u LEFT JOIN salones sa ON sa.id = u.salon_id WHERE u.email = ?`,
-    [d.email],
-  );
-  const ok = u && u.activo && (u.salon_id == null || u.salon_activo) && (await bcrypt.compare(d.password, u.password_hash));
+  const u = await col('usuarios').findOne({ email: d.email });
+  const salonActivo = u && (u.salon_id == null || (await col('salones').countDocuments({ _id: u.salon_id, activo: 1 })) > 0);
+  const ok = u && u.activo && salonActivo && (await bcrypt.compare(d.password, u.password_hash));
   if (!ok) {
-    registrarFallo(d.email);
+    await registrarFallo(d.email, req);
     throw new HttpError(401, 'Email o contraseña incorrectos');
   }
-  fallos.delete(d.email);
+  await col('intentos_login').deleteMany({ email: d.email });
 
-  const sesion = await tx(async (q) => {
-    const s = await crearSesion(q, u.id, req);
-    await q('UPDATE usuarios SET ultimo_acceso = NOW() WHERE id = ?', [u.id]);
-    await auditar(q, { ...req, salonId: u.salon_id, usuario: u }, 'login', 'usuario', u.id);
-    return s;
-  });
   const usuario = {
-    id: u.id, salon_id: u.salon_id, nombre: u.nombre, apellido: u.apellido, email: u.email,
+    id: u._id, salon_id: u.salon_id, nombre: u.nombre, apellido: u.apellido, email: u.email,
     rol: u.rol, comision_pct: u.comision_pct, debe_cambiar_pass: u.debe_cambiar_pass,
   };
+  const sesion = await tx(async (s) => {
+    const x = await crearSesion(s, u._id, req);
+    await col('usuarios').updateOne({ _id: u._id }, { $set: { ultimo_acceso: ahora() } }, ses(s));
+    await auditar(s, { ...req, salonId: u.salon_id, usuario }, 'login', 'usuario', u._id);
+    return x;
+  });
   res.json({ ...sesion, ...(await perfil(usuario, u.salon_id)) });
 });
 
@@ -77,19 +70,20 @@ r.get('/me', async (req, res) => {
 
 // POST /auth/logout → revoca el token actual
 r.post('/logout', async (req, res) => {
-  await query('UPDATE sesiones SET revocado = 1 WHERE id = ?', [req.usuario.sesion_id]);
+  await col('sesiones').updateOne({ _id: req.usuario.sesion_id }, { $set: { revocado: 1 } });
   res.json({ ok: true });
 });
 
 // POST /auth/cambiar-password { actual, nueva } → revoca las demás sesiones del usuario
 r.post('/cambiar-password', async (req, res) => {
   const d = validar(z.object({ actual: z.string().min(1), nueva: z.string().min(8, 'Mínimo 8 caracteres').max(100) }), req.body);
-  const [u] = await query('SELECT password_hash FROM usuarios WHERE id = ?', [req.usuario.id]);
+  const u = await col('usuarios').findOne({ _id: req.usuario.id }, { projection: { password_hash: 1 } });
   if (!(await bcrypt.compare(d.actual, u.password_hash))) throw new HttpError(400, 'La contraseña actual no es correcta');
-  await tx(async (q) => {
-    await q('UPDATE usuarios SET password_hash = ?, debe_cambiar_pass = 0 WHERE id = ?', [await bcrypt.hash(d.nueva, 10), req.usuario.id]);
-    await q('UPDATE sesiones SET revocado = 1 WHERE usuario_id = ? AND id <> ?', [req.usuario.id, req.usuario.sesion_id]);
-    await auditar(q, req, 'cambiar_password', 'usuario', req.usuario.id);
+  const hash = await bcrypt.hash(d.nueva, 10);
+  await tx(async (s) => {
+    await col('usuarios').updateOne({ _id: req.usuario.id }, { $set: { password_hash: hash, debe_cambiar_pass: 0, actualizado_en: ahora() } }, ses(s));
+    await col('sesiones').updateMany({ usuario_id: req.usuario.id, _id: { $ne: req.usuario.sesion_id } }, { $set: { revocado: 1 } }, ses(s));
+    await auditar(s, req, 'cambiar_password', 'usuario', req.usuario.id);
   });
   res.json({ ok: true });
 });

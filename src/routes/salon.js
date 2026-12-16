@@ -1,6 +1,6 @@
 // Salón actual (el del token): datos, marca blanca y parámetros de cálculo (S.config del index.html).
 const { Router } = require('express');
-const { query, tx } = require('../db');
+const { col, tx, ses, doc, cambios } = require('../db');
 const { validar, z, v, limpio } = require('../util');
 const { requiere } = require('../auth');
 const { auditar } = require('../services/auditoria');
@@ -26,20 +26,18 @@ const esquemaSalon = z.object({
 const r = Router();
 
 r.get('/', async (req, res) => {
-  const [s] = await query('SELECT * FROM salones WHERE id = ?', [req.salonId]);
-  res.json(s);
+  res.json(doc(await col('salones').findOne({ _id: req.salonId })));
 });
 
 r.put('/', requiere('salon.editar'), async (req, res) => {
   const d = limpio(validar(esquemaSalon, req.body));
   if (Object.keys(d).length) {
-    await tx(async (q) => {
-      await q('UPDATE salones SET ? WHERE id = ?', [d, req.salonId]);
-      await auditar(q, req, 'editar', 'salon', req.salonId, d);
+    await tx(async (s) => {
+      await col('salones').updateOne({ _id: req.salonId }, { $set: cambios('salones', d) }, ses(s));
+      await auditar(s, req, 'editar', 'salon', req.salonId, d);
     });
   }
-  const [s] = await query('SELECT * FROM salones WHERE id = ?', [req.salonId]);
-  res.json(s);
+  res.json(doc(await col('salones').findOne({ _id: req.salonId })));
 });
 
 module.exports = r;
