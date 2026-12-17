@@ -11,7 +11,7 @@
 // La sincronización nunca hace fallar el guardado del turno: si Google falla, el error queda en turno.google.error.
 const cfg = require('../config');
 const { col } = require('../db');
-const { ahora, nombreCompleto, sumarDias, hoy } = require('../util');
+const { ahora, nombreCompleto, sumarDias, hoy, HttpError } = require('../util');
 const google = require('./google');
 
 const esMailReal = (e) => typeof e === 'string' && /^[^@\s,;<>"()]+@[^@\s,;<>"()]+\.[a-z]{2,}$/i.test(e) && !/\.(local|test|invalid)$/i.test(e);
@@ -207,13 +207,15 @@ function mailRecordatorio({ paraClienta, turno, salon, trat, cliente, prof }) {
  * no manden dos veces); solo queda marcado como enviado si salió al menos un mail; si no, vuelve a quedar pendiente.
  * Devuelve { enviados, errores } o null si no correspondía.
  */
-async function recordarTurno(turnoId, cuenta) {
+async function recordarTurno(turnoId, cuenta, { forzar = false } = {}) {
+  // forzar: reenvío a pedido (aunque ya se haya mandado); igual nunca pisa un envío en curso
   const turno = await col('turnos').findOneAndUpdate(
-    { _id: turnoId, recordatorio_enviado_en: null, estado: { $in: ['reservado', 'confirmado'] } },
+    { _id: turnoId, recordatorio_enviado_en: forzar ? { $ne: 'enviando' } : null, estado: { $in: ['reservado', 'confirmado'] } },
     { $set: { recordatorio_enviado_en: 'enviando' } },
-    { returnDocument: 'after' },
+    { returnDocument: 'before' },
   );
   if (!turno) return null;
+  const previo = turno.recordatorio_enviado_en ?? null;
   const d = await datosTurno(turno);
   const envios = [];
   if (d.prof?.activo && esMailReal(d.prof.email)) envios.push({ para: d.prof.email, paraClienta: false });
@@ -229,9 +231,31 @@ async function recordarTurno(turnoId, cuenta) {
     }
   }
   await col('turnos').updateOne({ _id: turno._id }, {
-    $set: { recordatorio_enviado_en: ok.length ? ahora() : null, recordatorio_a: ok, recordatorio_error: errores.join(' · ') || (envios.length ? null : 'Sin destinatarios con mail real') },
+    $set: {
+      // Si no salió ninguno: vuelve a como estaba (pendiente → el cron lo reintenta; reenvío fallido → no borra el envío anterior)
+      recordatorio_enviado_en: ok.length ? ahora() : previo,
+      ...(ok.length || !previo ? { recordatorio_a: ok } : {}),
+      recordatorio_error: errores.join(' · ') || (envios.length ? null : 'Sin destinatarios con mail real'),
+    },
   });
-  return { enviados: ok.length, errores: errores.length };
+  return {
+    enviados: ok.length, errores: errores.length, a: ok, detalle: errores,
+    clientas_desactivado: !d.salon?.recordar_clientes && esMailReal(d.cliente?.email),
+  };
+}
+
+/** Reenvío manual desde la agenda ("Enviar recordatorio"). Lanza HttpError con el motivo si no se puede. */
+async function recordarAhora(turnoId, salonId) {
+  google.exigirConfig();
+  const t = await col('turnos').findOne({ _id: turnoId, salon_id: salonId }, { projection: { estado: 1, inicio: 1 } });
+  if (!t) throw new HttpError(404, 'Turno no encontrado');
+  if (!['reservado', 'confirmado'].includes(t.estado)) throw new HttpError(409, `El turno está ${t.estado}: no se manda recordatorio`);
+  if (t.inicio < ahora()) throw new HttpError(409, 'El turno ya pasó');
+  const cuenta = await cuentaSalon(salonId, 'gmail');
+  if (!cuenta) throw new HttpError(409, 'El salón no tiene una cuenta de Google conectada que pueda enviar mails (la dueña o encargada tiene que conectar su Google en la Agenda)');
+  const r = await recordarTurno(turnoId, cuenta, { forzar: true });
+  if (!r) throw new HttpError(409, 'Ya se está enviando el recordatorio de este turno');
+  return r;
 }
 
 /**
@@ -285,6 +309,6 @@ async function recordarSiHaceFalta(turnoId) {
 }
 
 module.exports = {
-  sincronizarTurno, quitarEvento, cuentaSalon, enviarRecordatorios, recordarSiHaceFalta, desconectarUsuario, enParalelo,
+  sincronizarTurno, quitarEvento, cuentaSalon, enviarRecordatorios, recordarSiHaceFalta, recordarAhora, desconectarUsuario, enParalelo,
   esMailReal, armarEvento, mailRecordatorio, esc,
 };

@@ -19,7 +19,7 @@ Detalle técnico (modelo, endpoints, despliegue, Google): **`README.md`**.
 - Español rioplatense en código de negocio, colecciones, campos y mensajes.
 
 ## Comandos
-- `npm run dev` (:3001, prefijo `/api`) · `npm test` (MongoDB local; bases `centro_estetica_test*` temporales; 23 tests)
+- `npm run dev` (:3001, prefijo `/api`) · `npm test` (MongoDB local; bases `centro_estetica_test*` temporales; 24 tests)
 - `npm run seed -- --reemplazar` (demo local; **se niega contra Atlas**) · `npm run superadmin -- <email> <pass>` · `npm run catalogo -- <slug>`
 
 ## No hacer

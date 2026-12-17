@@ -5,7 +5,7 @@ const { col, insertar, porId, mapaPorId, doc } = require('../db');
 const { HttpError, validar, limpio, z, v, diaSiguiente, nombreCompleto } = require('../util');
 const { requiere } = require('../auth');
 const { auditar } = require('../services/auditoria');
-const { sincronizarTurno, quitarEvento, recordarSiHaceFalta } = require('../services/agenda');
+const { sincronizarTurno, quitarEvento, recordarSiHaceFalta, recordarAhora } = require('../services/agenda');
 
 const ESTADOS = ['reservado', 'confirmado', 'atendido', 'ausente', 'cancelado'];
 const esquema = z.object({
@@ -129,6 +129,14 @@ r.put('/:id', async (req, res) => {
   await sincronizarTurno(id);
   if (d.recordatorio_enviado_en === null) await recordarSiHaceFalta(id);
   res.json({ ...(await uno(id)), avisos });
+});
+
+// Mandar (o volver a mandar) ahora el recordatorio por mail: a la profesional y, si el salón lo activó, a la clienta
+r.post('/:id/recordatorio', async (req, res) => {
+  const id = Number(req.params.id);
+  const x = await recordarAhora(id, req.salonId);
+  await auditar(null, req, 'recordatorio', 'turno', id, { a: x.a, errores: x.detalle });
+  res.json({ ...(await uno(id)), recordatorio: x });
 });
 
 r.delete('/:id', async (req, res) => {

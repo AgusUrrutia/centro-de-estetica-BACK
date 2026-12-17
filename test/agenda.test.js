@@ -256,6 +256,27 @@ test('cron de recordatorios: protegido, manda a la profesional y (si se activa) 
   assert.equal(otra.data.enviados, 0, 'no repite');
 });
 
+test('reenviar el recordatorio a pedido: avisa si las clientas están desactivadas, y no en turnos cerrados', async () => {
+  await api('PUT', '/salon', { recordar_clientes: 0 });
+  let antes = G.mails.length;
+  let r = await api('POST', `/turnos/${turno.id}/recordatorio`);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(r.data.recordatorio.a, ['sol@gmail.com']);
+  assert.equal(r.data.recordatorio.clientas_desactivado, true);
+  assert.equal(G.mails.length, antes + 1);
+  await api('PUT', '/salon', { recordar_clientes: 1 });
+  antes = G.mails.length;
+  r = await api('POST', `/turnos/${turno.id}/recordatorio`);
+  assert.deepEqual(r.data.recordatorio.a.sort(), ['lucia@gmail.com', 'sol@gmail.com']);
+  assert.equal(r.data.recordatorio.clientas_desactivado, false);
+  assert.deepEqual(r.data.recordatorio_a.sort(), ['lucia@gmail.com', 'sol@gmail.com'], 'queda registrado en el turno');
+  assert.equal(G.mails.length, antes + 2);
+  const t2 = (await api('POST', '/turnos', { inicio: `${manana()} 21:00`, usuario_id: empleadaId, estado: 'cancelado' })).data;
+  assert.equal((await api('POST', `/turnos/${t2.id}/recordatorio`)).status, 409);
+  assert.equal((await api('POST', '/turnos/99999/recordatorio')).status, 404);
+  await api('DELETE', `/turnos/${t2.id}`);
+});
+
 test('turno cargado cuando el cron que lo cubría ya pasó → recordatorio en el momento', async () => {
   const antes = G.mails.length;
   const t = await api('POST', '/turnos', { inicio: `${manana()} 09:00`, usuario_id: empleadaId, tratamiento_id: tratId });

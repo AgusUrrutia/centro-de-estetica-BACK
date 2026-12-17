@@ -67,6 +67,7 @@ El seed de demo **solo corre contra un Mongo local** (tiene contraseñas conocid
 | `GET/POST /gastos`, `PUT/DELETE /gastos/:id` | `gastos.gestionar` | gastos reales `?desde&hasta&categoria` |
 | `GET/POST /clientes`, `GET/PUT/DELETE /clientes/:id` | `clientes.gestionar` | `?q=` busca nombre/teléfono/email |
 | `GET/POST /turnos`, `GET/PUT/DELETE /turnos/:id` | `turnos.gestionar` | agenda. `?desde&hasta&usuario_id&cliente_id&estado=a,b`. Trae nombres y color; `fin` opcional (duración del tratamiento o 60 min); `avisos` si se superpone. Sincroniza con Google Calendar |
+| `POST /turnos/:id/recordatorio` | `turnos.gestionar` | manda (o reenvía) ahora el recordatorio por Gmail: a la profesional y, si `recordar_clientes`, a la clienta. Devuelve el turno + `recordatorio{enviados,a,detalle,clientas_desactivado}` |
 | `GET /turnos/profesionales` | `turnos.gestionar` | usuarios activos del salón (solo nombre, rol y color) para la agenda y "Atendió" |
 | `GET /google/estado` · `POST /google/conectar` · `POST /google/completar` · `DELETE /google/conexion` | token | conexión con Google del usuario logueado (ver "Agenda con Google") |
 | `POST /google/sincronizar` · `POST /google/probar-mail` | `agenda.configurar` | reenviar turnos próximos a Google · mail de prueba |
