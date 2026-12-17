@@ -90,6 +90,8 @@ El seed de demo **solo corre contra un Mongo local** (tiene contraseñas conocid
 4. Crear el primer superadmin en Atlas (desde la PC, con la cadena de Atlas):
    `MONGODB_URI="mongodb+srv://…" npm run superadmin -- <email> <contraseña>`.
    Con ese usuario se dan de alta los salones y sus dueños desde la app (pantalla Salones).
+   Opcional: cargarle a un salón **vacío** el catálogo del Excel (categorías, productos con stock, tratamientos/combos, gastos fijos):
+   `MONGODB_URI="mongodb+srv://…" npm run catalogo -- <slug del salón>` (no crea usuarios; se niega si el salón ya tiene datos).
 5. Probar `https://<proyecto>.vercel.app/api/health` → `{"ok":true,"db":"ok"}` y poner esa URL (`…/api`) en
    `VITE_API_URL` del front (o en "Servidor" del login).
 

@@ -23,7 +23,12 @@ async function cargarDemo() {
   await insertar('usuarios', { salon_id: null, nombre: 'Super', apellido: 'Admin', email: 'admin@estetica.local', password_hash: HASH_DEMO, rol: 'superadmin' });
   const dueno = await insertar('usuarios', { salon_id: s, nombre: 'Gaby', email: 'dueno@demo.local', password_hash: HASH_DEMO, rol: 'dueno' });
   await insertar('usuarios', { salon_id: s, nombre: 'Empleada', apellido: 'Demo', email: 'empleada@demo.local', password_hash: HASH_DEMO, rol: 'empleado' });
+  return { salon: s, ...(await cargarCatalogo(s, dueno)) };
+}
 
+// Carga el catálogo del Excel (categorías, productos con su stock, tratamientos/combos y gastos fijos) en un salón.
+// `usuarioId` queda como autor de los movimientos de stock iniciales. También lo usa db/cargar-catalogo.js (Atlas).
+async function cargarCatalogo(s, dueno) {
   // Categorías: unión de productos y tratamientos, en orden de aparición
   const nombresCat = [...new Set([...SEED.productos.map((p) => p.categoria), ...SEED.tratamientos.map((t) => t.categoria)])];
   const cat = new Map();
@@ -60,7 +65,7 @@ async function cargarDemo() {
   for (const [i, f] of SEED.fijos.entries()) {
     await insertar('gastos_fijos', { salon_id: s, categoria: f.categoria, detalle: f.detalle || null, monto: +f.monto || 0, observaciones: f.obs || null, orden: i + 1 });
   }
-  return { salon: s, productos: prod.size, tratamientos: trat.size, fijos: SEED.fijos.length };
+  return { productos: prod.size, tratamientos: trat.size, fijos: SEED.fijos.length };
 }
 
 const esLocal = (uri) => /^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|\?|$)/.test(uri);
@@ -77,4 +82,4 @@ if (require.main === module) {
   })().catch((e) => { console.error('✘', e.message); process.exitCode = 1; }).finally(cerrar);
 }
 
-module.exports = { cargarDemo, esLocal };
+module.exports = { cargarDemo, cargarCatalogo, esLocal, SEED };
