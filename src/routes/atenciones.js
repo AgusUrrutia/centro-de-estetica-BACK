@@ -11,6 +11,7 @@ const { puede } = require('../permisos');
 const { cargarCatalogo } = require('../services/costos');
 const { moverStock } = require('../services/stock');
 const { auditar } = require('../services/auditoria');
+const { sincronizarTurno } = require('../services/agenda');
 
 const r = Router();
 
@@ -92,6 +93,7 @@ r.post('/', requiere('atenciones.registrar'), async (req, res) => {
   const d = validar(esquemaAlta, req.body);
   const usuarioId = d.usuario_id && puede(req.usuario, 'atenciones.ver_todas') ? d.usuario_id : req.usuario.id;
 
+  let turnoPrevio = null; // estado del turno antes de marcarlo atendido (para revertir si falla)
   const { id, avisos } = await tx(async (s) => {
     const cat = await cargarCatalogo(s, req.salonId);
     const t = cat.trat(d.tratamiento_id);
@@ -99,7 +101,19 @@ r.post('/', requiere('atenciones.registrar'), async (req, res) => {
     const emp = await col('usuarios').findOne({ _id: usuarioId, salon_id: req.salonId, activo: 1 }, ses(s, { projection: { comision_pct: 1 } }));
     if (!emp) throw new HttpError(400, 'La empleada indicada no existe o está inactiva');
     if (d.cliente_id) await porId('clientes', d.cliente_id, req.salonId, 'Cliente', s);
-    if (d.turno_id) await porId('turnos', d.turno_id, req.salonId, 'Turno', s);
+    if (d.turno_id) {
+      // Se "toma" el turno de forma atómica: un turno da lugar a UNA sola atención, y no se registran cancelados ni ausentes
+      const tu = await col('turnos').findOneAndUpdate(
+        { _id: d.turno_id, salon_id: req.salonId, estado: { $in: ['reservado', 'confirmado'] } },
+        { $set: { estado: 'atendido' } }, ses(s, { returnDocument: 'before', projection: { estado: 1 } }),
+      );
+      if (!tu) {
+        const x = await col('turnos').findOne({ _id: d.turno_id, salon_id: req.salonId }, ses(s, { projection: { estado: 1 } }));
+        throw x ? new HttpError(409, x.estado === 'atendido' ? 'Ese turno ya tiene su atención registrada' : `Ese turno está "${x.estado}": no se puede registrar su atención`)
+          : new HttpError(404, 'Turno no encontrado');
+      }
+      turnoPrevio = tu.estado;
+    }
 
     // Material usado: lo que mandó la empleada o la receta
     let usos;
@@ -115,10 +129,11 @@ r.post('/', requiere('atenciones.registrar'), async (req, res) => {
     }
 
     let costo = cat.extraDe(t);
-    const lineas = [...usos].filter(([, c]) => c > 0).map(([pid, c]) => {
+    // Cantidades a 4 decimales; lo que redondea a cero no se descuenta (evita un 400 de moverStock)
+    const lineas = [...usos].map(([pid, c]) => [pid, redondear(c, 4)]).filter(([, c]) => c > 0).map(([pid, c]) => {
       const cu = cat.costoUnidad(cat.prod(pid));
       costo += c * cu;
-      return { producto_id: pid, cantidad: redondear(c, 3), costo_unitario: redondear(cu, 4) };
+      return { producto_id: pid, cantidad: c, costo_unitario: redondear(cu, 4) };
     });
 
     const precioLista = Number(t.precio) || 0;
@@ -143,9 +158,13 @@ r.post('/', requiere('atenciones.registrar'), async (req, res) => {
       if (m.stock < 0) avisos.push(`Stock negativo de "${m.nombre}" (${m.stock} envases): revisá el stock cargado`);
       else if (m.stock <= Number(cat.prod(l.producto_id).stock_minimo)) avisos.push(`"${m.nombre}" quedó en el mínimo o por debajo`);
     }
-    if (d.turno_id) await col('turnos').updateOne({ _id: d.turno_id }, { $set: { estado: 'atendido' } }, ses(s));
     return { id: nuevo, avisos };
+  }).catch(async (e) => {
+    // Sin transacción (Mongo local), si algo falló después de tomar el turno, se devuelve a su estado
+    if (turnoPrevio) await col('turnos').updateOne({ _id: d.turno_id, estado: 'atendido' }, { $set: { estado: turnoPrevio } });
+    throw e;
   });
+  if (d.turno_id) await sincronizarTurno(d.turno_id); // el evento de Google pasa a "Atendido"
   res.status(201).json({ ...(await detalle(id, req)), avisos });
 });
 
@@ -170,8 +189,11 @@ r.post('/:id/anular', requiere('atenciones.anular'), async (req, res) => {
         costoUnitario: l.costo_unitario, atencionId: id, motivo: `Anulación atención #${id}${d.motivo ? ': ' + d.motivo : ''}`,
       });
     }
+    // El turno de la agenda (si lo había) vuelve a quedar pendiente
+    if (a.turno_id) await col('turnos').updateOne({ _id: a.turno_id, salon_id: req.salonId, estado: 'atendido' }, { $set: { estado: 'confirmado' } }, ses(s));
     await auditar(s, req, 'anular', 'atencion', id, { motivo: d.motivo ?? null });
-  });
+    return a.turno_id;
+  }).then(async (turnoId) => { if (turnoId) await sincronizarTurno(turnoId); });
   res.json(await detalle(id, req));
 });
 

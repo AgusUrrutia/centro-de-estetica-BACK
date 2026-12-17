@@ -4,6 +4,9 @@
   "outputDirectory": "public",
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
   "functions": {
-    "api/index.js": { "maxDuration": 15 }
-  }
+    "api/index.js": { "maxDuration": 60 }
+  },
+  "crons": [
+    { "path": "/api/cron/recordatorios", "schedule": "0 21 * * *" }
+  ]
 }

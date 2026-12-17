@@ -5,6 +5,7 @@ const { col, tx, ses, doc, insertar, cambios, ES } = require('../db');
 const { HttpError, validar, z, v, limpio, noEncontrado } = require('../util');
 const { requiere } = require('../auth');
 const { auditar } = require('../services/auditoria');
+const { desconectarUsuario } = require('../services/agenda');
 
 const r = Router();
 r.use(requiere('usuarios.gestionar'));
@@ -67,6 +68,7 @@ r.put('/:id', async (req, res) => {
       if (d.activo === 0) await col('sesiones').updateMany({ usuario_id: id }, { $set: { revocado: 1 } }, ses(s));
       await auditar(s, req, 'editar', 'usuario', id, { antes: actual, cambios: d });
     });
+    if (d.activo === 0) await desconectarUsuario(id).catch((e) => console.error('Google, baja de usuario', id, e.message));
   }
   res.json(await buscar(id, req.salonId));
 });
@@ -95,6 +97,8 @@ r.delete('/:id', async (req, res) => {
     await col('sesiones').updateMany({ usuario_id: id }, { $set: { revocado: 1 } }, ses(s));
     await auditar(s, req, 'baja', 'usuario', id);
   });
+  // Sus eventos futuros salen de su Google personal (tienen datos de clientas) y se revoca el permiso
+  await desconectarUsuario(id).catch((e) => console.error('Google, baja de usuario', id, e.message));
   res.json({ ok: true });
 });
 

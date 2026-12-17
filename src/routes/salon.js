@@ -20,7 +20,9 @@ const esquemaSalon = z.object({
   dias_semana: z.coerce.number().int().min(1).max(7).optional(),
   redondeo: z.coerce.number().int().min(1).max(1000000).optional(),
   moneda: z.string().length(3).optional(),
-  zona_horaria: z.string().max(40).optional(),
+  zona_horaria: z.string().max(40).refine((x) => { try { new Intl.DateTimeFormat('es', { timeZone: x }); return true; } catch { return false; } }, 'Zona horaria inválida (ej. America/Argentina/Buenos_Aires)').optional(),
+  recordatorio_min: z.coerce.number().int().min(0).max(40320).optional(), // aviso por mail de Google Calendar, minutos antes
+  recordar_clientes: v.bool.optional(),                                   // mandarle recordatorio por Gmail a la clienta
 });
 
 const r = Router();

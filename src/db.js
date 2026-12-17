@@ -74,6 +74,7 @@ const DEFAULTS = {
     razon_social: null, cuit: null, telefono: null, email: null, direccion: null, logo_url: null,
     color_primario: '#b4517a', color_suave: '#f6e3eb', margen_objetivo: 50, dias_mes: 20, dias_semana: 5,
     redondeo: 500, moneda: 'ARS', zona_horaria: 'America/Argentina/Buenos_Aires', activo: 1,
+    recordatorio_min: 1440, recordar_clientes: 0, // agenda: aviso por mail de Google Calendar (minutos antes) y mail a las clientas
   },
   usuarios: {
     salon_id: null, apellido: null, rol: 'empleado', telefono: null, dni: null, comision_pct: 0, color_agenda: null,
@@ -91,7 +92,7 @@ const DEFAULTS = {
   gastos_fijos: { detalle: null, monto: 0, observaciones: null, activo: 1, orden: 0 },
   gastos: { usuario_id: null, gasto_fijo_id: null, compra_id: null, detalle: null, medio_pago: 'efectivo', comprobante_url: null },
   clientes: { apellido: null, telefono: null, email: null, fecha_nac: null, notas: null, activo: 1 },
-  turnos: { cliente_id: null, usuario_id: null, tratamiento_id: null, estado: 'reservado', notas: null, creado_por: null },
+  turnos: { cliente_id: null, usuario_id: null, tratamiento_id: null, estado: 'reservado', notas: null, creado_por: null, recordatorio_enviado_en: null },
 };
 const SIN_CREADO_EN = new Set(['categorias', 'gastos_fijos', 'movimientos_stock']);
 const CON_ACTUALIZADO_EN = new Set(['salones', 'usuarios', 'productos', 'tratamientos']);
@@ -156,6 +157,11 @@ async function asegurarIndices(db) {
     c('gastos').createIndex({ salon_id: 1, fecha: -1 }),
     c('clientes').createIndex({ salon_id: 1, activo: 1 }),
     c('turnos').createIndex({ salon_id: 1, inicio: 1 }),
+    c('turnos').createIndex({ salon_id: 1, usuario_id: 1, inicio: 1 }),
+    c('google_cuentas').createIndex({ usuario_id: 1 }, { unique: true }),
+    c('google_cuentas').createIndex({ salon_id: 1, estado: 1 }),
+    c('google_estados').createIndex({ vence: 1 }, { expireAfterSeconds: 0 }), // "state" de OAuth ya usados (un solo uso)
+    c('turnos').createIndex({ 'google.cuenta_id': 1 }, { sparse: true }),
     c('atenciones').createIndex({ salon_id: 1, fecha: -1 }),
     c('atenciones').createIndex({ salon_id: 1, usuario_id: 1, fecha: -1 }),
     c('compras').createIndex({ salon_id: 1, fecha: -1 }),

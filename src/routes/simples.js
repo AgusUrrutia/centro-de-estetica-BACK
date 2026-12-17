@@ -1,6 +1,6 @@
 // ABM de tablas simples, armados con crud.js
-const { HttpError, z, v, escaparRegex, diaSiguiente } = require('../util');
-const { col, ses, porId } = require('../db');
+const { z, v, escaparRegex } = require('../util');
+const { porId } = require('../db');
 const { crud } = require('./crud');
 
 // ---- Gastos fijos (presupuesto mensual; S.fijos del index.html) ----
@@ -62,7 +62,7 @@ const clientes = crud({
     nombre: v.txt(80),
     apellido: v.txtOpc(80),
     telefono: v.txtOpc(40),
-    email: v.txtOpc(120),
+    email: z.preprocess((x) => (typeof x === 'string' ? x.trim().toLowerCase() || null : x), z.string().email('Email inválido').max(120).nullable()).optional(),
     fecha_nac: z.preprocess((x) => (x === '' ? null : x), v.fecha.nullable()).optional(),
     notas: z.preprocess((x) => (x === '' ? null : x), z.string().max(5000).nullable()).optional(),
     activo: v.bool.optional(),
@@ -79,42 +79,6 @@ const clientes = crud({
   },
 });
 
-// ---- Turnos (agenda) ----
-const turnos = crud({
-  coleccion: 'turnos',
-  entidad: 'turno',
-  permiso: 'turnos.gestionar',
-  orden: { inicio: 1, _id: 1 },
-  esquema: z.object({
-    cliente_id: v.idOpc,
-    usuario_id: v.idOpc,
-    tratamiento_id: v.idOpc,
-    inicio: v.fechaHora,
-    fin: v.fechaHora,
-    estado: z.enum(['reservado', 'confirmado', 'atendido', 'ausente', 'cancelado']).optional(),
-    notas: v.txtOpc(255),
-  }),
-  filtros(req, f) {
-    if (req.query.desde || req.query.hasta) {
-      f.inicio = {};
-      if (req.query.desde) f.inicio.$gte = String(req.query.desde);
-      if (req.query.hasta) f.inicio.$lt = diaSiguiente(String(req.query.hasta));
-    }
-    if (req.query.usuario_id) f.usuario_id = Number(req.query.usuario_id);
-    if (req.query.estado) f.estado = String(req.query.estado);
-  },
-  async antesDeGuardar(s, req, d, id) {
-    if (d.cliente_id) await porId('clientes', d.cliente_id, req.salonId, 'Cliente', s);
-    if (d.usuario_id) await porId('usuarios', d.usuario_id, req.salonId, 'Empleada', s);
-    if (d.tratamiento_id) await porId('tratamientos', d.tratamiento_id, req.salonId, 'Tratamiento', s);
-    let { inicio, fin } = d;
-    if (id && (!inicio || !fin)) {
-      const t = await col('turnos').findOne({ _id: id }, ses(s, { projection: { inicio: 1, fin: 1 } }));
-      inicio = inicio || t.inicio; fin = fin || t.fin;
-    }
-    if (inicio && fin && fin <= inicio) throw new HttpError(400, 'El fin del turno debe ser posterior al inicio');
-  },
-  alCrear: (req) => ({ creado_por: req.usuario.id }),
-});
+// Los turnos (agenda) tienen su propio router: routes/turnos.js (sincroniza con Google Calendar)
 
-module.exports = { gastosFijos, gastos, clientes, turnos };
+module.exports = { gastosFijos, gastos, clientes };

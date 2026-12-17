@@ -27,6 +27,14 @@ function crearApp() {
     res.json({ ok: true, db: 'ok' });
   });
   api.use('/auth', require('./routes/auth')); // /auth/login es pública; el resto del router pide token
+  api.get('/google/callback', require('./routes/google').callback); // Google vuelve acá después de dar permisos
+  // Recordatorios por Gmail: lo llama Vercel Cron (vercel.json) con Authorization: Bearer <CRON_SECRET>
+  api.get('/cron/recordatorios', async (req, res) => {
+    if (!cfg.cronSecret) throw new HttpError(503, 'Falta configurar CRON_SECRET');
+    const dado = Buffer.from(req.get('authorization') || ''), esperado = Buffer.from(`Bearer ${cfg.cronSecret}`);
+    if (dado.length !== esperado.length || !require('crypto').timingSafeEqual(dado, esperado)) throw new HttpError(401, 'No autorizado');
+    res.json(await require('./services/agenda').enviarRecordatorios());
+  });
 
   // ---- Requieren token ----
   api.use(autenticar);
@@ -43,7 +51,8 @@ function crearApp() {
   api.use('/gastos-fijos', s.gastosFijos);
   api.use('/gastos', s.gastos);
   api.use('/clientes', s.clientes);
-  api.use('/turnos', s.turnos);
+  api.use('/turnos', require('./routes/turnos'));
+  api.use('/google', require('./routes/google'));
   api.use('/atenciones', require('./routes/atenciones'));
   api.use('/stock', require('./routes/stock'));
   api.use('/compras', require('./routes/compras'));

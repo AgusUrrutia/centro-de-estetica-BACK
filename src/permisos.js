@@ -30,7 +30,8 @@ const PERMISOS = {
   'atenciones.anular': GESTION,
 
   'clientes.gestionar': TODOS,
-  'turnos.gestionar': TODOS,
+  'turnos.gestionar': TODOS,               // agenda: ver/cargar/mover turnos
+  'agenda.configurar': GESTION,            // agenda + Google: reenviar turnos a Google, mail de prueba
   'reportes.ver': GESTION,
 };
 

@@ -27,6 +27,7 @@ async function perfil(usuario, salonId) {
   return { usuario: u, salon: salon || null, permisos: permisosDe(usuario) };
 }
 
+const HASH_FALSO = '$2b$10$65gV0l1BlSTaT0IYqK9/x.M7.dm/33s/2xFEivD7iN2jR.m9Fu6Zq'; // bcrypt de un texto al azar
 const esquemaLogin = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: z.string().min(1),
@@ -40,7 +41,8 @@ r.post('/login', async (req, res) => {
 
   const u = await col('usuarios').findOne({ email: d.email });
   const salonActivo = u && (u.salon_id == null || (await col('salones').countDocuments({ _id: u.salon_id, activo: 1 })) > 0);
-  const ok = u && u.activo && salonActivo && (await bcrypt.compare(d.password, u.password_hash));
+  // Si el usuario no existe igual se corre bcrypt (contra un hash fijo): así la respuesta tarda lo mismo y no delata qué emails existen
+  const ok = (await bcrypt.compare(d.password, u?.password_hash || HASH_FALSO)) && u && u.activo && salonActivo;
   if (!ok) {
     await registrarFallo(d.email, req);
     throw new HttpError(401, 'Email o contraseña incorrectos');
